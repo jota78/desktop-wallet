@@ -50,6 +50,11 @@ export function daysBetween(fromMs: number, toMs: number): DayRange[] {
   return days;
 }
 
+/** How many UTC days `daysBetween` would list, without listing them: a server may state times that are ages apart. */
+export function dayCount(fromMs: number, toMs: number): number {
+  return Math.max(0, (utcDayStart(toMs) - utcDayStart(fromMs)) / UTC_DAY_MS + 1);
+}
+
 /** How many blocks the indexer is behind the app, when it is more than two; null otherwise. */
 export function blocksBehind(answerHeight: number, appHeight: bigint | number): bigint | null {
   const behind = BigInt(appHeight) - BigInt(answerHeight);

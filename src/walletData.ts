@@ -12,7 +12,7 @@
 
 import { heartwoodOf } from "./heartwoodNetwork";
 import { addressProblemFor } from "./heartwood";
-import { Amount } from "./amount";
+import { Amount, MAX_UNITS } from "./amount";
 import type { AccountInfo, Network, Page, TxRecord, ValidatorInfo, ValidatorStatus } from "./chainTypes";
 import { BadResponse } from "./iceRootErrors";
 
@@ -134,9 +134,13 @@ export async function historyOf(net: Network, address: string, page = 1): Promis
   return { records: listing.items, hasNext: listing.hasNext, skipped: listing.skipped ?? 0 };
 }
 
-/** An amount of the network's coin with its ticker, such as "1,250.5 ROOT" ("tROOT" on the test network). */
+/**
+ * An amount of the network's coin with its ticker, such as "1,250.5 ROOT" ("tROOT" on the test network). A sum of amounts
+ * that each fit may pass the largest amount there is, when a server states impossible ones: it reads "over" that amount.
+ */
 export function formatAmount(net: Network, units: bigint): string {
-  return `${Amount.format(units, net.token.decimals, { grouping: true })} ${nativeTicker(net)}`;
+  const over = units > MAX_UNITS;
+  return `${over ? "over " : ""}${Amount.format(over ? MAX_UNITS : units, net.token.decimals, { grouping: true })} ${nativeTicker(net)}`;
 }
 
 /**

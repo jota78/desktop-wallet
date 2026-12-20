@@ -7,7 +7,7 @@
 // A day that has ended and lies at or before the finalized block's time cannot change any more, so its sum is kept in
 // memory for the session (by chain and address); the days after it are read again every time.
 
-import { UTC_DAY_MS, daysBetween, sumUnits, utcDayStart, type DayRange } from "./validatorFigures";
+import { UTC_DAY_MS, dayCount, daysBetween, sumUnits, utcDayStart, type DayRange } from "./validatorFigures";
 import type { ValidatorReads } from "./validatorReads";
 
 /** One counted UTC day. */
@@ -108,7 +108,9 @@ export function daysBack(tipTimeMs: number, depth: number): DayRange[] {
 
 /** The sum over every day from the one of `registeredMs` to the tip, and whether every one of them is counted. */
 export function sinceRegistration(counted: ReadonlyMap<number, DayTotal>, tipTimeMs: number, registeredMs: number): { readonly received: bigint; readonly days: number; readonly counted: number; readonly complete: boolean } {
-  const range = daysBetween(registeredMs, tipTimeMs);
-  const found = range.map(day => counted.get(day.start)).filter((day): day is DayTotal => day !== undefined);
-  return { received: sumUnits(found.map(day => day.received)), days: range.length, counted: found.length, complete: found.length === range.length };
+  const first = utcDayStart(registeredMs);
+  const last = utcDayStart(tipTimeMs);
+  const found = [...counted.values()].filter(day => day.dayStart >= first && day.dayStart <= last);
+  const days = dayCount(registeredMs, tipTimeMs);
+  return { received: sumUnits(found.map(day => day.received)), days, counted: found.length, complete: found.length === days };
 }

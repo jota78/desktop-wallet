@@ -16,6 +16,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ChainError as SharedChainError, decodeNodeAnswer, postRead, transactionFinality } from "./shared/wallet-ops/heartwood";
+import { MAX_UNITS } from "./amount";
 import type { NodeBase } from "./networks";
 import { readPayoutSources, type PayoutSource } from "./blockPayout";
 
@@ -152,10 +153,11 @@ export function accountAllowsVoting(details: Json, address: string): boolean {
 function count(value: unknown, what: string): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : bad(what);
 }
-/** A decimal string of base units, optionally negative. */
+/** A decimal string of base units, optionally negative; at most what a `u128` holds, as the protocol's amounts. */
 function units(value: unknown, what: string, signed = false): bigint {
-  if (typeof value !== "string" || !(signed ? /^-?(0|[1-9][0-9]{0,40})$/ : /^(0|[1-9][0-9]{0,40})$/).test(value)) return bad(what);
-  return BigInt(value);
+  if (typeof value !== "string" || !(signed ? /^-?(0|[1-9][0-9]{0,38})$/ : /^(0|[1-9][0-9]{0,38})$/).test(value)) return bad(what);
+  const amount = BigInt(value);
+  return amount <= MAX_UNITS && amount >= -MAX_UNITS ? amount : bad(what);
 }
 function hash(value: unknown, what: string): string {
   return typeof value === "string" && /^[0-9a-f]{64}$/.test(value) ? value : bad(what);

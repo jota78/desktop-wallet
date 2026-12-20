@@ -6,7 +6,8 @@
 import { InvalidAmount, InvalidArgument } from "./iceRootErrors";
 
 const MAX_DECIMALS = 38;
-const MAX_UNITS = (1n << 128n) - 1n;
+/** The largest amount the protocol can write: a `u128`. */
+export const MAX_UNITS = (1n << 128n) - 1n;
 
 function checkDecimals(decimals: number): number {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) {

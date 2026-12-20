@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CalendarMode } from "./calendar";
 import { formatCalendarTime } from "./calendar";
 import type { Network } from "./chainTypes";
-import { rewardsActive, utcDayLabel, daysBetween } from "./validatorFigures";
+import { dayCount, rewardsActive, utcDayLabel } from "./validatorFigures";
 import { countDays, daysBack, sinceRegistration, windowTotal, type DayTotal } from "./validatorTotals";
 import type { ValidatorReads, ValidatorRecord } from "./validatorReads";
 import { ReadAt, ReadStatus, failure, money, useQueueBusy, useRead } from "./validatorUi";
@@ -56,7 +56,7 @@ export function RewardsSection(props: {
       const finalized = (await reads.finalizedHeight()) ?? Math.max(1, head.stamp.height - 100);
       const finalTimeMs = await reads.blockTime(Math.max(1, Math.min(finalized, head.stamp.height)));
       const registeredMs = await reads.blockTime(Math.max(1, record.registrationHeight));
-      const available = daysBetween(registeredMs, tipTimeMs).length;
+      const available = dayCount(registeredMs, tipTimeMs);
       const target = Math.max(1, Math.min(depth, available));
       const days = daysBack(tipTimeMs, target);
       if (!stopped) setTotals(current => ({ tipTimeMs, tipHeight: head.stamp.height, registeredMs, target, counted: current?.counted ?? new Map(), running: true }));

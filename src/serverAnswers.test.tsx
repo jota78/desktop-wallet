@@ -6,18 +6,23 @@ import { afterEach, expect, test, vi } from "vitest";
 import { describeTransaction, unlockText } from "./activityDetail";
 import { incomingLockRowsFrom } from "./activityRows";
 import { readLock } from "./chainReads";
+import type { Network } from "./chainTypes";
+import { openHeartwood } from "./heartwoodNetwork";
 import { LocksPage } from "./LocksPage";
+import { NetworkStatusPanel } from "./NetworkStatusPanel";
 import type { DataProps } from "./requestKit";
 import type { HeartwoodReader } from "./shared/wallet-ops/heartwood";
-import { FUNDED_ADDRESS } from "./test/heartwoodReplay";
+import { FUNDED_ADDRESS, INDEXER_BASE, RECORDED, RELAY_BASE, replay } from "./test/heartwoodReplay";
 import { testOperationScreen } from "./test/operationScreen";
 import { UTC_DAY_MS } from "./validatorFigures";
 import type { ValidatorReads } from "./validatorReads";
-import { countRange } from "./validatorTotals";
+import { countRange, sinceRegistration } from "./validatorTotals";
+import { loadWalletData, type WalletData } from "./walletData";
 import { WalletErrorBoundary } from "./WalletErrorBoundary";
+import { WalletOverview } from "./WalletPages";
 import type { AccountOperations } from "./walletOperations";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const OTHER = "tice1a6tx5cs3yja4fnf2tya27kkkrn65f0yy6a3gjq9rxve2y2uvyzzs4j38de";
 const ID = "1a".repeat(32);
@@ -126,4 +131,48 @@ test.each([["no further page", () => null], ["always a further page", (offset: n
   const { reader, asked } = endless(next);
   expect(await incomingLockRowsFrom(reader, FUNDED_ADDRESS)).toEqual([]);
   expect(asked.calls).toBeLessThan(100);
+});
+
+const opened = async (overrides: Parameters<typeof replay>[0]) => (await openHeartwood({ relay: RELAY_BASE, indexer: INDEXER_BASE }, replay(overrides).post)).net;
+const MAX = (1n << 128n) - 1n;
+const ROOT_CURRENCY = RECORDED.balance.balances[0]!.currency;
+const balanceOf = (...values: string[]) => ({ ...RECORDED.balance, balances: values.map(value => ({ value, currency: ROOT_CURRENCY })) });
+const refs = ["one", "two"].map(id => ({ id, name: id, address: FUNDED_ADDRESS }));
+const overview = (net: Network, data: WalletData) => render(<WalletErrorBoundary>
+  <WalletOverview net={net} data={data} selectedWalletId="one" onSelectWallet={vi.fn()} onOpenWallet={vi.fn()} onWallets={vi.fn()} onGovernance={vi.fn()} hideBalances={false} />
+</WalletErrorBoundary>);
+
+test("a balance no account can hold is refused where it is read", async () => {
+  const net = await opened({ "/account/balance": balanceOf("9".repeat(40)) });
+  await expect(loadWalletData(net, refs)).rejects.toThrow();
+  const largest = await opened({ "/account/balance": balanceOf(String(MAX)) });
+  expect((await loadWalletData(largest, refs)).wallets[0]!.balance).toBe(MAX);
+});
+
+test("the overview stays up when balances that each fit add up to more than an amount can be", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const net = await opened({ "/account/balance": balanceOf(String(MAX)) });
+  overview(net, await loadWalletData(net, refs));
+  expect(screen.queryByText("The wallet screen could not be opened.")).toBeNull();
+  expect(screen.getAllByText(/^over 340,282,366,/).length).toBeGreaterThan(0);
+});
+
+test("the network panel stays up when a block is dated beyond every date", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const late = JSON.parse(JSON.stringify(RECORDED.blocks)) as { blocks: { timestamp: number }[] };
+  for (const block of late.blocks) block.timestamp = 8_640_000_000_000_001;
+  const net = await opened({ "/search/blocks": late });
+  render(<WalletErrorBoundary><NetworkStatusPanel net={net} height={1n} /></WalletErrorBoundary>);
+  await vi.waitFor(() => expect(document.querySelector(".block-list li, .load-failure")).not.toBeNull());
+  expect(screen.queryByText("The wallet screen could not be opened.")).toBeNull();
+  expect(document.querySelectorAll(".block-list time")).toHaveLength(0);
+});
+
+test("the days since registration are counted, not listed, however far apart a server says they are", () => {
+  const total = { dayStart: 0, received: 7n, reward: 7n, fees: 0n, blocks: 1 };
+  const from = performance.now();
+  const since = sinceRegistration(new Map([[0, total]]), 10_000_000 * UTC_DAY_MS, 0);
+  expect(performance.now() - from).toBeLessThan(500);
+  expect(since).toEqual({ received: 7n, days: 10_000_001, counted: 1, complete: false });
+  expect(sinceRegistration(new Map([[0, total]]), UTC_DAY_MS - 1, 5)).toEqual({ received: 7n, days: 1, counted: 1, complete: true });
 });
