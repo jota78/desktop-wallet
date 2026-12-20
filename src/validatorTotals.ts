@@ -16,11 +16,15 @@ export type DayTotal = { readonly dayStart: number; readonly received: bigint; r
 const PAGE = 100;
 /** A search that holds more blocks than this is cut in two by time, so that no read starts at offset 1,000 or more. */
 const MOST_PER_SLICE = 900;
+/** A validator makes at most one block a second, so a range this short cannot hold more than `MOST_PER_SLICE` of them. */
+const SHORTEST_CUT_MS = MOST_PER_SLICE * 1000;
 
-/** The blocks of one time range, summed. A range with more blocks than `MOST_PER_SLICE` is read as two halves. */
+/** The blocks of one time range, summed. A range with more blocks than `MOST_PER_SLICE` is read as two halves; an indexer that counts more blocks than the range has room for is refused. */
 export async function countRange(reads: ValidatorReads, address: string, startMs: number, endMs: number, stopped: () => boolean = () => false): Promise<{ received: bigint; reward: bigint; fees: bigint; blocks: number }> {
+  if (stopped()) throw new Error("stopped");
   const first = await reads.rewardBlocks(address, { offset: 0, limit: PAGE, minTimeMs: startMs, maxTimeMs: endMs });
-  if (first.total > MOST_PER_SLICE && endMs > startMs) {
+  if (first.total > MOST_PER_SLICE) {
+    if (endMs - startMs < SHORTEST_CUT_MS) throw new Error("The indexer counts more blocks than this time can hold.");
     const middle = startMs + Math.floor((endMs - startMs) / 2);
     const left = await countRange(reads, address, startMs, middle, stopped);
     const right = await countRange(reads, address, middle + 1, endMs, stopped);

@@ -31,6 +31,8 @@ export async function activityRowsOf(net: Network, address: string, page: number
 // A lock always names the same opening. Keep the source transaction so its description
 // can be rebuilt for the selected recipient and the current network settings.
 type LockCache = { openings: Map<string, string>; transactions: Map<string, unknown> };
+/** The most windows of locks read in search of distinct openings: one transfer opens at most 256 locks, so ten openings need fewer. */
+const MOST_LOCK_WINDOWS = 20;
 const lockCaches = new WeakMap<Network | HeartwoodReader, LockCache>();
 
 /**
@@ -57,7 +59,9 @@ export async function incomingLockRowsFrom(reader: HeartwoodReader, address: str
   const seen = new Set<string>();
   const rows: ActivityRow[] = [];
   // Locks are listed oldest first. Read from the tail, walking back only if we still need distinct openings.
-  for (let end = first.total; end > 0 && rows.length < limit;) {
+  // The first read is the whole list when nothing follows it, whatever total the relay states.
+  let end = first.next === null ? first.locks.length : first.total;
+  for (let windows = 0; end > 0 && rows.length < limit && windows < MOST_LOCK_WINDOWS; windows += 1) {
     const from = Math.max(0, end - first.locks.length);
     const page = from === 0 ? first : await readAccountLocksFrom(reader, address, { role: "recipient" }, from);
     if (!page.locks.length) break;

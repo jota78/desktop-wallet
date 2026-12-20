@@ -62,12 +62,14 @@ export function typeLabel(type: string, resignation?: unknown): string {
 }
 
 type Currency = { readonly id: string; readonly symbol: string; readonly decimals: number };
+/** The decimals an asset may have (0 to 18), or null for anything else a server may state. */
+const decimalsOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 18 ? value : null);
 function currencyOf(value: unknown, ticker: string): Currency | null {
   const currency = asRecord(value);
   const id = asRecord(currency['metadata'])['asset_id'];
   if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) return null;
-  const decimals = currency['decimals'];
-  return typeof decimals === 'number' && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
+  const decimals = decimalsOf(currency['decimals']);
+  return decimals !== null
     ? { id, symbol: id === ROOT_ASSET ? ticker : asText(currency['symbol'], '?'), decimals } : null;
 }
 
@@ -97,6 +99,7 @@ export function unlockText(slot: unknown, release: Pick<AssetRelease, 'epochUnix
   if (typeof slot !== 'number' || !Number.isSafeInteger(slot)) return '?';
   if (!release) return `slot ${slot}`;
   const opens = new Date(slotTime(slot, release) * 1000);
+  if (Number.isNaN(opens.getTime())) return `slot ${slot}`;
   return `${formatCalendarDate(opens, calendar)} ${opens.toISOString().slice(11, 16)} UTC`;
 }
 
@@ -218,7 +221,7 @@ export function describeTransaction(item: unknown, viewer: string, release?: Pic
     case 'ASSET_CREATE': {
       const created = ops.find(op => op.currency)?.currency;
       const symbol = asText(body['symbol'], created?.symbol ?? '?');
-      const decimals = typeof body['decimals'] === 'number' ? body['decimals'] : created?.decimals ?? 0;
+      const decimals = decimalsOf(body['decimals']) ?? created?.decimals ?? 0;
       headline = `Asset created · ${symbol}`;
       line('Name', asText(body['name']));
       if (created) { line('Asset id', created.id, true); recordAssetId(created.id); }
