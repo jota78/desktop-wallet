@@ -237,7 +237,8 @@ export function ValidatorTable({ directory, seating, net, candidates, current, c
             <select aria-label="Filter validators by status" value={filter} onChange={event => chooseFilter(event.target.value as Filter, onlySelected)}>
               <option value="all">Filters</option>
               {!choice && <option value="seated" disabled={!seating}>Seated</option>}
-              {Object.entries(STATUS_WORDS).map(([status, label]) =>
+              {/* The directory never gives the status standby: only the seats tell it, and the Vote page reads none. */}
+              {Object.entries(STATUS_WORDS).filter(([status]) => !choice || status !== "standby").map(([status, label]) =>
                 <option key={status} value={status} disabled={!choice && status === "standby" && !seating}>{label}</option>)}
             </select>
           </label>

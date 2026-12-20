@@ -78,7 +78,7 @@ test("burning an asset is reviewed with its fee and the ROOT balance after, then
   expect(command).toHaveBeenCalledWith("id_draft_burn_asset", { link: 3, key: 2, asset: GOLD.id, amount: "50", memo: null });
   fireEvent.click(screen.getByRole("button", { name: "Sign and send" }));
   // The receipt says a burn was a burn, not a transfer.
-  expect(await screen.findByText("0.5 GOLD burned. Network fee: 0.000000000000001 ROOT.")).toBeTruthy();
+  expect(await screen.findByText("If included, 0.5 GOLD will be burned. Network fee: 0.000000000000001 ROOT.")).toBeTruthy();
 });
 
 test("a burn of more than the account holds is refused on the details, before any draft or signature", async () => {
@@ -126,7 +126,7 @@ test("an exit needs its destination before it can be reviewed, and writes it as 
   expect(command).toHaveBeenCalledWith("id_draft_asset_exit", { link: 3, key: 2, asset: GOLD.id, amount: "100", memo: "elsewhere:addr" });
   expect(within(screen.getByLabelText("What you sign")).getByText("Destination (the memo)")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Sign and send" }));
-  expect(await screen.findByText("1 GOLD taken out of this network. Network fee: 0.000000000000001 ROOT.")).toBeTruthy();
+  expect(await screen.findByText("If included, 1 GOLD will be taken out of this network. Network fee: 0.000000000000001 ROOT.")).toBeTruthy();
 });
 
 test("asset creation explains invalid fields before review and clears each error on correction", () => {

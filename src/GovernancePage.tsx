@@ -39,7 +39,9 @@ function useSeating({ net, data }: WalletPageProps) {
     return () => { current = false; };
   }, [reader, directoryBlock, validators]);
   if (!reader || !directoryBlock) return null;
-  if (result?.reader === reader && result.block === directoryBlock && result.validators === validators) return result.seating;
+  // Every block brings a new directory. Keep the seats last read until the roster of the new one is in, so the counts
+  // and the chosen Seated or Standby filter do not drop out every block.
+  if (result?.reader === reader) return result.seating;
   return undefined;
 }
 

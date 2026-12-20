@@ -114,13 +114,17 @@ export function WalletOperationFlow(props: FlowProps) {
 }
 
 /** What the receipt says was done with an amount, from the label the review gave it: a burn, an exit and a lock are not a transfer. */
-function doneWord(label: string): string {
-  switch (label) {
-    case "BURN AMOUNT": return "burned";
-    case "EXIT AMOUNT": return "taken out of this network";
-    case "LOCKED AMOUNT": return "locked";
-    default: return "sent";
-  }
+function doneWord(label: string, waiting = false): string {
+  const done = label === "BURN AMOUNT" ? "burned" : label === "EXIT AMOUNT" ? "taken out of this network" : label === "LOCKED AMOUNT" ? "locked" : "sent";
+  return waiting ? `will be ${done}` : done;
+}
+
+/** The receipt's sentence. While the transaction waits for a block it may still be dropped, so it is conditional, as on Send. */
+function receiptText(waiting: boolean, sent: { readonly total: string; readonly ticker: string }, amount: { readonly value: string; readonly symbol: string; readonly label: string } | undefined, summary: ((total: string) => string) | undefined): string {
+  const ifIncluded = waiting ? "If included, " : "";
+  if (amount) return `${ifIncluded}${amount.value} ${safeText(amount.symbol)} ${doneWord(amount.label, waiting)}. Network fee: ${sent.total} ${sent.ticker}.`;
+  if (summary) return summary(sent.total);
+  return waiting ? `If included, ${sent.total} ${sent.ticker} will leave the account, fee included.` : copy.totalPaid(sent.total, sent.ticker);
 }
 
 function OperationPane({ operations, walletName, title, form, ready, children, assetMax, assetFeeCheck, recipientNames, onExit, onActivity, session, signal, locked, lockedWarning, balance, privateMode, sentSummary, sentAction, voteTable }: FlowProps & {
@@ -329,7 +333,7 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
         : <div className="flow-actions"><button className="button button-secondary" onClick={returnToDetails}>{copy.edit}</button><button className="button button-primary" disabled={flagged || lookAlikeOpen || recipientNames?.blocked} onClick={confirm}>{permission ? copy.signPermission : copy.signAndSend}</button></div>}
     </fieldset>}
     {sent && <div className="flow-result">
-      <div role="status"><h3>{stateText(view.txState)}</h3><code>{sent.id}</code><p>{sentAmount.current ? `${sentAmount.current.value} ${safeText(sentAmount.current.symbol)} ${doneWord(sentAmount.current.label)}. Network fee: ${sent.total} ${sent.ticker}.` : sentSummary ? sentSummary(sent.total) : copy.totalPaid(sent.total, sent.ticker)}</p>
+      <div role="status"><h3>{stateText(view.txState)}</h3><code>{sent.id}</code><p>{receiptText(view.txState.kind === "waiting", sent, sentAmount.current, sentSummary)}</p>
         {view.watchStopped && <WatchStopped onAgain={() => session.checkAgain()} />}
         {sent.after && sent.after.length > 0 && <dl className="flow-facts" aria-label="What the transaction made">{sent.after.map(row => <div key={row.label}><dt>{safeText(row.label)}</dt><dd>{row.mono ? <code>{safeText(row.value)}</code> : safeText(row.value)}{row.note && <small>{safeText(row.note)}</small>}</dd></div>)}</dl>}</div>
       <div className="flow-actions">
