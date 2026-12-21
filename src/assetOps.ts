@@ -64,10 +64,11 @@ function lockNotFound(reason: unknown): boolean {
   return code === 'refused' && details?.['status'] === 404 && details['nodeCode'] === 'lock_not_found';
 }
 
+const LOCK_EXPIRED = 'This hash lock has expired, so it can no longer be claimed.';
 const NO_OPEN_LOCK = 'This lock is not open any more: it was claimed or taken back, or it never existed.';
 
-/** Throws a `PreSignRefusal` when the lock `id` is not an open lock of `kind` (a time lock is claimed one way, a hash lock another). */
-async function requireOpenLock(reader: HeartwoodReader, id: string, kind: 'time-lock' | 'htlc'): Promise<void> {
+/** Throws a `PreSignRefusal` when the lock `id` is not an open lock of `kind` (a time lock is claimed one way, a hash lock another), or a hash lock to claim has expired. */
+async function requireOpenLock(reader: HeartwoodReader, id: string, kind: 'time-lock' | 'htlc', claim = false): Promise<void> {
   let lock;
   try { lock = await readLock(reader, id); } catch (reason) {
     if (lockNotFound(reason)) throw new PreSignRefusal(NO_OPEN_LOCK);
@@ -75,6 +76,7 @@ async function requireOpenLock(reader: HeartwoodReader, id: string, kind: 'time-
   }
   if (lock.state !== 'open') throw new PreSignRefusal(NO_OPEN_LOCK);
   if (lock.kind !== kind) throw new PreSignRefusal('This lock is of the other kind: a time lock and a hash lock are claimed differently.');
+  if (claim && lock.expiryFinal === true) throw new PreSignRefusal(LOCK_EXPIRED);
 }
 
 export const assetRows = (asset: AssetRef): ReviewRow[] => [
@@ -454,7 +456,7 @@ export function htlcClaimRequest(platform: WalletPlatform, asset: AssetRef, lock
       rows: [...assetRows(asset), { label: 'Lock id', value: id, mono: true },
         { label: 'What it means', value: 'The units are paid to you. Claiming writes the secret into the transaction, and then everybody can read it.' }],
     };
-  }, undefined, { precheck: reader => requireOpenLock(reader, id, 'htlc') });
+  }, undefined, { precheck: reader => requireOpenLock(reader, id, 'htlc', true) });
 }
 
 export function htlcRefundRequest(platform: WalletPlatform, asset: AssetRef, lockId: string, memo: string): GuardedRequest {
