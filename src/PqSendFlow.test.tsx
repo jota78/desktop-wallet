@@ -445,7 +445,7 @@ test("a computed amount belongs to its sender and a manual amount cancels Max", 
   fill(FIRST, "2");
   fireEvent.click(button("Review transaction"));
   expect(within(await findReview()).getByText(/2 ROOT · 2000000000000000000 base units/)).toBeTruthy();
-  expect(props.operations.balance).toHaveBeenCalledTimes(2);
+  expect(props.operations.balance).toHaveBeenCalledTimes(3);
 });
 
 test("Send identifies a single saved contact only for an exact address when balances are visible", () => {

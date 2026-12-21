@@ -423,6 +423,14 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         requiredText, returned === 0n ? requiredText : formatBaseUnits((requiredUnits - returned).toString()),
       ]);
       if (!stillOpen()) return;
+      if (!useMax && operations) {
+        // A balance that cannot be read leaves the judgment to the network, as the other operations do.
+        const held = await operations.balance().catch(() => null);
+        if (!stillOpen()) return;
+        if (held !== null && held < requiredUnits) {
+          throw new Error(`This account holds ${await formatBaseUnits(held.toString())} ${symbol}, which does not cover ${paid} ${symbol} and the network fee of ${fee} ${symbol}. Nothing was signed.`);
+        }
+      }
       pendingDraft = undefined;
       setReview({ draft: made.draft, preview: made.preview, outputs, form, memo: memo.trim(), shown: { payments, sum: paid, fee, floor, required, netDebit } });
       if (unknownNow.current) setError(MAY_HAVE_BEEN_RECEIVED);
@@ -629,7 +637,7 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         {!kept && recipients.named && recipients.warning}
         {kept
           ? <div className="flow-actions"><button className="button button-secondary" onClick={() => void cancelSend()}>Do not send</button><button className="button button-primary" onClick={() => void resend()}>Send again</button></div>
-          : <div className="flow-actions"><button className="button button-secondary" onClick={() => { void dropReview(review); setError(""); }}>Edit details</button><button className="button button-primary" disabled={recipients.named && recipients.blocked} onClick={() => void confirm()}>Sign and send</button></div>}
+          : <div className="flow-actions"><button className="button button-secondary" onClick={() => { void dropReview(review); setError(unknown ? MAY_HAVE_BEEN_RECEIVED : ""); }}>Edit details</button><button className="button button-primary" disabled={recipients.named && recipients.blocked} onClick={() => void confirm()}>Sign and send</button></div>}
       </div>}
       {stage === 2 && sent && <div className="flow-result send-result" role="status">
         <h3>{stateText(txState)}</h3>
