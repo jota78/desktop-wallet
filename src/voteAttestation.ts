@@ -54,3 +54,11 @@ export function refusedVote(validator: unknown, names: readonly string[], candid
   const flagged = names.filter(name => selected.some(item => item.name === name && voteBlocked(item)));
   return { flagged, message: offlineVoteMessage(flagged) };
 }
+
+type Share = { readonly validator: string; readonly basisPoints: number };
+
+/** Whether two votes give the same validators the same shares. The network refuses a vote equal to the current one. */
+export function sameVote(left: readonly Share[], right: readonly Share[]): boolean {
+  const shares = new Map(left.map(entry => [entry.validator, entry.basisPoints]));
+  return left.length === right.length && shares.size === right.length && right.every(entry => shares.get(entry.validator) === entry.basisPoints);
+}

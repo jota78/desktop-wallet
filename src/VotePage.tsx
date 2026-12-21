@@ -8,7 +8,7 @@ import { useOperationRead } from "./useOperationRead";
 import { WalletOperationFlow, type OperationScreenProps } from "./WalletOperationFlow";
 import { VoteEntries, WalletSelect, type WalletPageProps } from "./WalletPages";
 import { ValidatorTable } from "./ValidatorTable";
-import { refusedVote, voteBlocked } from "./voteAttestation";
+import { refusedVote, sameVote, voteBlocked } from "./voteAttestation";
 import { VoteAlert } from "./VoteReview";
 import { formatAmount, safeText } from "./walletData";
 import "./wallet-operations.css";
@@ -119,9 +119,10 @@ function VoteFlow(props: VotePageProps & {
       setRefreshFailed(true);
     }
   }
-  const ready = editing && vote.problem === null && vote.names.length > 0;
+  const unchanged = editing && identity.vote.length > 0 && sameVote(vote.form.entries, identity.vote);
+  const ready = editing && vote.problem === null && vote.names.length > 0 && !unchanged;
   const guidanceId = useId();
-  const guidance = editing ? voteGuidance(names.length, rules, vote.problem) : null;
+  const guidance = unchanged ? "This is already your vote. Change it to vote again." : editing ? voteGuidance(names.length, rules, vote.problem) : null;
   const minimum = voteMinimum(rules);
   const tooFew = names.length < minimum;
   const shareOver = editing && overCap(vote.form.entries, rules);

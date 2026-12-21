@@ -16,7 +16,7 @@ const entries = [{ validator: "alder", basisPoints: 5000 }, { validator: "balsam
 const options = {
   rules: { minEntries: 2, maxEntries: 3, maxBasisPointsPerValidator: 5000 },
   validators: entries.map(({ validator }) => ({ name: validator, address: `address of ${validator}` })),
-  identity: { vote: entries, canVote: true },
+  identity: { vote: [{ validator: "alder", basisPoints: 6000 }, { validator: "balsam", basisPoints: 4000 }], canVote: true },
 };
 
 test("removing flagged picks across a filter keeps the others and respects the network minimum", async () => {
@@ -133,6 +133,17 @@ test("a retry names the refused validator by address lookup and keeps earlier un
   } finally {
     forgetUnresolved();
   }
+});
+
+test("a choice equal to the current vote cannot be reviewed, and the page says why", async () => {
+  const { props } = testOperationScreen({ kind: "vote", operation: { entries } });
+  props.operations.votingOptions.mockResolvedValue({ ...options, identity: { ...options.identity, vote: [...entries].reverse() } });
+  render(<VotePage {...props} canSign />);
+  fireEvent.click(await screen.findByRole("button", { name: "Vote for validators" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /^alder/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /^balsam/ }));
+  expect(screen.getByText("This is already your vote. Change it to vote again.")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Review transaction" }).disabled).toBe(true);
 });
 
 test("voting requires the network minimum and reviews the exact shares", async () => {
