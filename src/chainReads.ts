@@ -201,7 +201,9 @@ async function readAssetListFrom(reader: HeartwoodReader, filter: Json, from = 0
     total = typeof answer['total_count'] === 'number' && Number.isSafeInteger(answer['total_count'])
       ? Math.max(answer['total_count'], from + found.length) : from + found.length;
     const following = answer['next_offset'];
-    if (typeof following !== 'number' || following <= offset || found.length === before) { next = null; break; }
+    if (following == null) { next = null; break; }
+    // A page that says more follows but does not move on would end the list in silence, so it is refused.
+    if (typeof following !== 'number' || !Number.isSafeInteger(following) || following <= offset || found.length === before) bad('next_offset');
     offset = following;
     next = following;
   }
@@ -304,7 +306,9 @@ export async function readAccountLocksFrom(reader: HeartwoodReader, address: str
     }
     total = typeof answer['total_count'] === 'number' && Number.isSafeInteger(answer['total_count']) ? Math.max(answer['total_count'], from + found.length) : from + found.length;
     const following = answer['next_offset'];
-    if (typeof following !== 'number' || following <= offset || found.length === before) { next = null; break; }
+    if (following == null) { next = null; break; }
+    // A page that says more follows but does not move on would end the list in silence, so it is refused.
+    if (typeof following !== 'number' || !Number.isSafeInteger(following) || following <= offset || found.length === before) bad('next_offset');
     offset = following;
     next = following;
   }
