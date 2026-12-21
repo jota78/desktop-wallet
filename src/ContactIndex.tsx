@@ -27,7 +27,7 @@ export function Contacts({ contacts, theme, onSaveIcon, privateMode, onAdd, onEd
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState(savedLayout);
   const search = query.trim().toLowerCase();
-  const matches = contacts.filter(contact => `${contact.name} ${contact.address} ${contact.note}`.toLowerCase().includes(search));
+  const matches = contacts.filter(contact => `${contact.name} ${privateMode ? "" : contact.address} ${contact.note}`.toLowerCase().includes(search));
 
   function chooseLayout(next: Layout) {
     setLayout(next);

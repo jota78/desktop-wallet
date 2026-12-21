@@ -33,6 +33,8 @@ export type WalletPageProps = { fixedWallet?: boolean; net: Network; data: Walle
 
 const walletFor = (props: WalletPageProps) => props.data.wallets.find(wallet => wallet.ref.id === props.selectedWalletId);
 const hidden = "••••";
+/** An address in privacy mode, as Contacts, Accounts and Notifications show it. */
+const hiddenAddress = "••••••••••••";
 
 export function WalletSelect(props: WalletPageProps) {
   if (props.fixedWallet || props.data.wallets.length < 2) return null;
@@ -528,7 +530,7 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
     return name && <><strong className="wt-registered-name" aria-description="Current registered name">{name}</strong>{" "}</>;
   };
   const account = (id: string, value: string) => <>
-    {label(value)}<code>{safeText(value)}</code>{expanded.has(id) && activityAddress(props.net, value) && <CopyAddress key={value} address={value} inline />}
+    {label(value)}<code title={props.hideBalances ? "Hidden in privacy mode" : undefined}>{props.hideBalances ? hiddenAddress : safeText(value)}</code>{expanded.has(id) && activityAddress(props.net, value) && <CopyAddress key={value} address={value} inline />}
   </>;
   const detail = (id: string, line: ActivityLine) => line.address
     ? <>{account(id, line.address)}{safeText(line.value.slice(line.address.length))}</>
@@ -539,8 +541,10 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
     if (status && (status === "confirmed") !== !!item.record.block) return false;
     if (!filter) return true;
     const { record, kind, party } = item;
-    return [kind, record.id, record.sender, names.get(record.sender), record.memo, party && `${party.prefix} ${party.text}`, item.state, item.status,
-      ...(record.details.kind === "transfer" ? record.details.recipients.flatMap(entry => [entry.address, names.get(entry.address)]) : [])
+    // In privacy mode an address is not shown, so the search does not find it either.
+    const address = (value: string) => props.hideBalances ? undefined : value;
+    return [kind, record.id, address(record.sender), names.get(record.sender), record.memo, party && address(`${party.prefix} ${party.text}`), item.state, item.status,
+      ...(record.details.kind === "transfer" ? record.details.recipients.flatMap(entry => [address(entry.address), names.get(entry.address)]) : [])
     ].some(value => value && value.toLowerCase().includes(filter));
   });
   const order = props.hideBalances && sort.key === "amount" ? { key: "date" as const, desc: true } : sort;
@@ -613,8 +617,8 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
                 {units !== undefined && <><span className="wt-sr"> · </span><strong className="tx-amount" data-flow={flow}>
                   {props.hideBalances ? hidden : transferredAmount(props.net, record, units)}
                 </strong></>}
-                {party && <><span className="wt-sr"> · </span><span className="tx-party" title={party.address}>
-                  {party.prefix} {label(party.address)}<span>{party.text}</span>
+                {party && <><span className="wt-sr"> · </span><span className="tx-party" title={props.hideBalances ? "Hidden in privacy mode" : party.address}>
+                  {party.prefix} {label(party.address)}<span>{props.hideBalances ? party.text.replace(shortAddress(party.address), hiddenAddress) : party.text}</span>
                 </span></>}
                 <span className="wt-sr"> · </span><span className="wt-sr">{description}</span>
                 <ChevronRight size={16} className="wt-expand" aria-hidden="true" />
