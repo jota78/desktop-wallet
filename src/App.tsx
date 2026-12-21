@@ -811,6 +811,8 @@ export default function App() {
       lastPersistedProfile.current = null;
       latestUnlocked.current = null;
       sessionEpoch.current += 1;
+      // The preferences of this device go too, as the page says: the next profile starts with the defaults.
+      clearSettings();
       setProfileIndex(empty);
       setUnlocked(null);
       setLockedProfileId(null);
