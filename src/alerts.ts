@@ -215,6 +215,8 @@ export function createAlertReader(read: (address: string, page: number) => Promi
     /** The state a history read is under way for, until its answer or failure arrives: the same state is not read again meanwhile. */
     scanning: string | null;
     seen: Set<string> | null;
+    /** The first read held no transfer and older pages were left unread, so what they hold is not new. */
+    olderUnread: boolean;
     /** The failure of this wallet's newest read, numbered in the order failures happened. */
     failure: { readonly message: string; readonly order: number } | null;
     readonly reads: ReturnType<typeof newestOnly>;
@@ -277,14 +279,22 @@ export function createAlertReader(read: (address: string, page: number) => Promi
       report();
     });
   }
-  /** The newest pages of a wallet's history, until one holds a transfer already seen, or `MAX_PAGES`. */
+  /**
+   * The newest pages of a wallet's history, until one holds a transfer already seen, or `MAX_PAGES`. The first read goes
+   * on past pages that hold no transfer (block records that pay nothing), so that older transfers are not taken for new.
+   */
   async function readBack(entry: Followed): Promise<readonly TxRecord[]> {
     const records: TxRecord[] = [];
+    const seen = entry.seen;
+    let more = false;
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const got = await read(entry.target.address, page);
       records.push(...got.records);
-      if (!got.hasNext || !entry.seen || got.records.some(record => entry.seen!.has(record.id))) break;
+      more = got.hasNext;
+      if (!more) break;
+      if (seen === null ? records.length > 0 : (seen.size === 0 && entry.olderUnread) || got.records.some(record => seen.has(record.id))) break;
     }
+    if (seen === null) entry.olderUnread = more && records.length === 0;
     return records;
   }
   return {
@@ -299,7 +309,7 @@ export function createAlertReader(read: (address: string, page: number) => Promi
         const target = wanted.get(view.ref.address);
         if (!target) continue;
         const state = `${view.balance}:${view.info.nonce}`;
-        const entry = followed.get(target.address) ?? { target, state: null, retried: null, scanning: null, seen: null, failure: null, reads: newestOnly(), timer: null };
+        const entry = followed.get(target.address) ?? { target, state: null, retried: null, scanning: null, seen: null, olderUnread: false, failure: null, reads: newestOnly(), timer: null };
         entry.target = target;
         followed.set(target.address, entry);
         if (entry.seen && entry.state === state) continue;
