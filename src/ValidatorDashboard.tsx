@@ -41,9 +41,12 @@ function Overview(props: { net: WalletPageProps["net"]; record: ValidatorRecord;
   const ranking = record.ranking;
   const rank = ranking?.rank ?? null;
   const waiting = seat?.eligible === true && record.status === "active" && (ranking?.withinSeatLimit === true || seat.change === "entering");
-  const seatUnavailable = seat === null && props.seat.status !== "loading";
+  // Without enforced finality there is no separate seat record: the seats are the top ranks of the round.
+  const seatByRank = props.seat.status === "ready" && seat === null;
+  const seatUnavailable = seat === null && props.seat.status !== "loading" && !seatByRank;
   let seatWords = "Reading seat status…";
   if (seat) seatWords = seatText(seat, waiting);
+  else if (seatByRank) seatWords = rank === null ? "Not ranked yet" : ranking?.withinSeatLimit ? "Holds a seat by its rank" : "Holds no seat";
   else if (seatUnavailable) seatWords = rank === null ? "Not ranked yet" : "Seat status unavailable";
   return <div className="validator-section">
     <h3>Overview</h3>

@@ -351,6 +351,7 @@ function ValidatorPane({ operations, walletName, address, action, heldName, onEx
           <summary>Forger and relay on the same computer</summary>
           {windows && <p className="flow-note">Run these commands in WSL2. WSL mounts the Windows C drive at <code>{wslDriveMount("C")}</code> by default. Adjust the paths if you use another mount point.</p>}
           <p className="flow-note">Use the relay’s configured P2P port if you changed the default. The relay allows local connections by default.</p>
+          <p className="flow-note">If the forger host already runs a validator, <code>config forger</code> is refused. Repeat <code>--address</code> and <code>--consensus-keystore</code> for every validator of that host and add <code>--force</code>, because <code>--force</code> replaces the whole list.</p>
           <pre>{steps.local.join("\n")}</pre>
           <p className="flow-note">Keep the forger’s <code>validators.json</code> when the relay and forger share a configuration folder. It contains the consensus key reference.</p>
         </details>
@@ -358,6 +359,7 @@ function ValidatorPane({ operations, walletName, address, action, heldName, onEx
           <summary>Forger and relay on separate computers</summary>
           <p className="flow-note">Run the copy commands on this computer{windows ? " in PowerShell" : ""}. Replace the host placeholders with your own destinations. Run the <code>heartwood</code> commands on the indicated Linux hosts.</p>
           <h4>Forger host</h4>
+          <p className="flow-note">If the forger host already runs a validator, <code>config forger</code> is refused. Repeat <code>--address</code> and <code>--consensus-keystore</code> for every validator of that host and add <code>--force</code>, because <code>--force</code> replaces the whole list.</p>
           <pre>{steps.forger.join("\n")}</pre>
           <h4>Relay host</h4>
           <pre>{steps.relay.join("\n")}</pre>
