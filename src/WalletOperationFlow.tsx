@@ -186,6 +186,14 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
     if (reviewedNonce !== undefined && record.nonce.toString() !== reviewedNonce) {
       throw new Error("The holder’s account changed. Review the permission again.");
     }
+    // The review has checked the address by now. A claim must be the first transaction of the new holder.
+    if (reviewedNonce !== undefined && form.kind === "name-authorization") {
+      const claimant = await operations.accountNonces(form.claimant.trim());
+      if (signal.aborted) return;
+      if (claimant.nonce > 0n || claimant.mempoolNonce > 0n) {
+        throw new Error("The new holder has already sent a transaction, so it can no longer claim a name. Choose an unused account.");
+      }
+    }
     setCheckingNames(false);
   }
 

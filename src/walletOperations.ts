@@ -109,8 +109,8 @@ export function walletOperations(net: Network, setting: NetworkSetting, profileI
     /** The smallest ROOT burn the connected network accepts, in base units, from its configuration; null when it does not state one. */
     burnMinimum: (): bigint | null => connected?.config.burnMinimum ?? null,
     identity: () => read(current => current.accountIdentity(wallet.address)),
-    accountNonces: () => read(async current => {
-      const { nonce, mempoolNonce } = await readAccountRecord(current, wallet.address);
+    accountNonces: (address: string = wallet.address) => read(async current => {
+      const { nonce, mempoolNonce } = await readAccountRecord(current, address);
       return { nonce, mempoolNonce };
     }),
     resolveName: (name: string) => read(async () => {

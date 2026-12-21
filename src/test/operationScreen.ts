@@ -65,7 +65,8 @@ export function testOperationScreen(details: Record<string, unknown>, chain: key
         balance: vi.fn(async () => 1_000_000_000_000_000_000n),
         assetBalances: vi.fn(),
         identity: vi.fn(),
-        accountNonces: vi.fn(async () => ({ nonce: 1n, mempoolNonce: 1n })),
+        // Another address (the new holder of a name) is an account that has sent nothing.
+        accountNonces: vi.fn(async (address?: string) => address === undefined ? { nonce: 1n, mempoolNonce: 1n } : { nonce: 0n, mempoolNonce: 0n }),
         votingOptions: vi.fn(),
         votingValidators: vi.fn(async (): Promise<VoteCandidate[]> => []),
         session: (onSent: () => void, onVoteRefusal?: VoteRefusal) => new TransferSession({

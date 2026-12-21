@@ -26,9 +26,18 @@ const OWN_REFUSALS: Readonly<Record<string, string>> = {
   ...KEY_REFUSALS,
 };
 
+/** Why the plugin refused to build a name claim from a pasted permission, by its problem code. */
+const PERMISSION_PROBLEMS: Readonly<Record<string, string>> = {
+  "stale-authorization": "This permission is no longer valid: the holder has sent a transaction since signing it. Ask the holder for a new one.",
+  "authorization-expired": "This permission has expired. Ask the holder for a new one.",
+  "claim-not-first": "A name can be claimed only with an account's first transaction, and this account has already sent one.",
+};
+
 /** The words for a refusal of a send step, or undefined when no table has any for `code`. */
 export function sentenceFor(code: string, details: Details, phase: Phase): string | undefined {
   const refusal = code === "NotSent" ? details["refusal"] : undefined;
   if (typeof refusal === "string" && Object.hasOwn(OWN_REFUSALS, refusal)) return OWN_REFUSALS[refusal];
+  const problem = code === "BuildRefused" ? details["problem"] : undefined;
+  if (typeof problem === "string" && Object.hasOwn(PERMISSION_PROBLEMS, problem)) return PERMISSION_PROBLEMS[problem];
   return sharedSentenceFor(code, details, phase);
 }
