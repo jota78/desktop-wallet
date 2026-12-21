@@ -314,6 +314,10 @@ export default function App() {
 
   // The Send page's half-filled form is kept only while that page stays open (sendForm.ts).
   useEffect(() => { if (page !== "send") clearSendForm(); }, [page]);
+  // Another network is another chain: what was typed for the last one is not kept.
+  useEffect(() => { clearSendForm(); }, [activeProfileId, networkKey]);
+  // "Manage asset" opens one asset. The next visit to Assets, or another profile, starts with the list.
+  useEffect(() => { if (page !== "assets") setManageAssetId(null); }, [page, activeProfileId]);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 800px)");
     const resize = () => setCompactWindow(query.matches);
