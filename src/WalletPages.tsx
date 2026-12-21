@@ -581,7 +581,9 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
       </div>}
       {error && <p className="wt-message" role="alert">{error} <button className="text-link" onClick={() => setRetry(retry + 1)}>Retry</button></p>}
       {!error && !records && address && <p className="wt-message" role="status">Reading the history…</p>}
-      {!address && <p className="wt-message">Select a wallet to read its activity.</p>}
+      {!address && <p className="wt-message">{props.data.unreadable.some(item => item.ref.id === props.selectedWalletId)
+        ? "This wallet's address is not an address of the connected network, so it has no activity here."
+        : "Select a wallet to read its activity."}</p>}
       {records?.length === 0 && skipped === 0 && (page === 1 ? <div className="wt-welcome">
         <span className="wt-icon"><Activity aria-hidden="true" /></span>
         <div><strong>No transactions yet.</strong><p>When this wallet sends or receives funds, you’ll see the details here.</p></div>
@@ -636,7 +638,7 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
                 {record.details.kind === "transfer" && record.details.recipients.map((recipient, index) => <div key={index}><dt>{account(record.id, recipient.address)}</dt><dd>{props.hideBalances ? hidden : transferredAmount(props.net, record, BigInt(recipient.amount))}</dd></div>)}
                 {record.details.kind === "transfer" && recordAsset(record) && <div><dt>Asset</dt><dd><code>{safeText(recordAsset(record)!.id)}</code></dd></div>}
                 {record.details.kind === "transfer" && transferredLookAlike(props.net, record) !== null && <div><dt>Check the asset</dt><dd>{transferredLookAlike(props.net, record)}</dd></div>}
-                {record.details.kind === "vote" && <div><dt>Vote</dt><dd>{record.details.entries.length ? `${record.details.entries.length} validators` : "Withdrawn"}</dd></div>}
+                {record.details.kind === "vote" && <div><dt>Vote</dt><dd>{record.details.entries.length ? `${record.details.entries.length} ${record.details.entries.length === 1 ? "validator" : "validators"}` : "Withdrawn"}</dd></div>}
               </dl>
               {props.onManageAsset && words.get(record.id)?.assetId && <div className="flow-actions">
                 <button type="button" className="button button-secondary" onClick={() => props.onManageAsset!(words.get(record.id)!.assetId!)}>Manage asset authority</button>

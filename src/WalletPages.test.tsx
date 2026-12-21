@@ -420,3 +420,28 @@ test("a received asset named like the coin never reads like the coin in a collap
   expect(warning?.[1]).toContain("This is not the network's coin");
   expect(warning?.[1]).toContain("cccc…cccc");
 });
+
+test("a vote of one validator is written in the singular", async () => {
+  const { net } = await recordedNetwork();
+  const [address] = recordedHistories();
+  const forAccount = net.history.forAccount.bind(net.history);
+  vi.spyOn(net.history, "forAccount").mockImplementation(async (...args) => {
+    const page = await forAccount(...args);
+    return { ...page, items: page.items.map((record, index) => index < 2 ? { ...record, type: "VOTE", details: { kind: "vote", entries: Array(index + 1).fill({ validator: address, basisPoints: 1 }) } } as unknown as typeof record : record) };
+  });
+  const wallet: WalletReference = { id: "wallet", name: "Watched", kind: "watch", address, createdAt: "2026-01-01" };
+  const data = await loadWalletData(net, [wallet]);
+  render(<WalletActivity net={net} data={data} selectedWalletId="wallet" onSelectWallet={() => {}} />);
+  expect(await screen.findByText("1 validator")).toBeTruthy();
+  expect(screen.getByText("2 validators")).toBeTruthy();
+});
+
+test("Activity of a wallet whose address is not of the network says so, not to select a wallet", async () => {
+  const { net } = await recordedNetwork();
+  const wallet: WalletReference = { id: "other", name: "Other", kind: "watch", address: "of-another-network", createdAt: "2026-01-01" };
+  const data = await loadWalletData(net, [wallet]);
+  expect(data.unreadable).toHaveLength(1);
+  render(<WalletActivity net={net} data={data} selectedWalletId="other" onSelectWallet={() => {}} />);
+  expect(screen.getByText(/is not an address of the connected network/)).toBeTruthy();
+  expect(screen.queryByText(/Select a wallet/)).toBeNull();
+});

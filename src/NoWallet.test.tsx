@@ -55,3 +55,9 @@ test("SigningWalletPrompt offers a quick switcher when signing wallets exist and
   expect(onCreate).toHaveBeenCalledOnce();
   expect(onImport).toHaveBeenCalledOnce();
 });
+
+test("a profile that hides its name is greeted without one", () => {
+  render(<EmptyWalletCard name={null} copy={overviewCopy} onCreate={() => {}} onImport={() => {}} onTrack={() => {}} />);
+  expect(screen.getByText("Hello.")).toBeTruthy();
+  expect(screen.queryByText(/Network/)).toBeNull();
+});

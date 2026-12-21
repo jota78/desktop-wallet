@@ -329,7 +329,7 @@ export function CreateWalletFlow({
           {error && <p className="onboarding-error create-wallet-error" role="alert">{error}</p>}
           <div className="profile-flow-actions">
             <button className="button button-ghost" type="button" disabled={busy || sealed !== null} onClick={() => changeStep(mode === "import" ? 0 : 1)}><ArrowLeft size={16} /> Back</button>
-            <button className="button button-primary" type="submit" disabled={busy || !nameReady}>{busy ? (sealed ? "Saving…" : "Securing…") : sealed ? "Save wallet" : mode === "import" ? "Import wallet" : "Create wallet"} {!busy && <Check size={16} />}</button>
+            <button className="button button-primary" type="submit" disabled={busy || !nameReady || (!sealed && !phraseReady)}>{busy ? (sealed ? "Saving…" : "Securing…") : sealed ? "Save wallet" : mode === "import" ? "Import wallet" : "Create wallet"} {!busy && <Check size={16} />}</button>
           </div>
         </form>}
       </div>

@@ -108,7 +108,8 @@ export function errorText(error: unknown, fallback: string): string {
     switch (error.code) {
       case "unavailable": return error.message;
       case "bad-answer": return `${fallback}: the node's answer was not in the form this wallet reads.`;
-      case "refused": return `${fallback}: the node refused the request.`;
+      // An answer of 5xx is a node that failed, not one that refused.
+      case "refused": return isNodeFailure(error) ? "The network is unavailable. Try again in a moment." : `${fallback}: the node refused the request.`;
       case "rate-limited": return rateLimitText(error);
       case "wrong-chain": return "The node answered for two different chains. It was not used.";
     }

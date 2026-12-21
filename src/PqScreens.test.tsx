@@ -181,3 +181,18 @@ test("leaving a create flow before sealing drops the phrase the plugin holds", a
   view.unmount();
   expect(fake.discard).toHaveBeenCalledWith(1);
 });
+
+test("an import of an address the profile already has leaves no button that does nothing", async () => {
+  fake.typed.mockResolvedValue({ address: "tice1qexample", publicKey: "ab".repeat(8) });
+  const onFinish = vi.fn(async () => { throw new Error("This address is already a wallet of this profile."); });
+  render(<CreateWalletFlow theme="dark" profileId="profile-1" mode="import" onFinish={onFinish} onExit={() => {}} />);
+  fireEvent.change(await screen.findByLabelText("Word 1 of 24"), { target: { value: WORDS } });
+  await waitFor(() => expect((screen.getByRole("button", { name: /Continue/ }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+  await screen.findByRole("heading", { name: "Name and save" });
+  fireEvent.click(screen.getByRole("button", { name: /^Import wallet/ }));
+  await screen.findByText("This address is already a wallet of this profile.");
+  // The typed words are gone, so there is nothing to import until they are entered again.
+  expect((screen.getByRole("button", { name: /^Import wallet/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getAllByRole("button", { name: /Back/ }).some(button => !(button as HTMLButtonElement).disabled)).toBe(true);
+});

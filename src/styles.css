@@ -80,6 +80,8 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .brand-word small { color: #829eae; display: block; margin-top: 7px; font: 500 8px/1 var(--mono); letter-spacing: .2em; }
 .brand-compact .brand-word { display: none; }
 .sidebar .brand-mark { width: 48px; height: 48px; }
+/* Only a holder for the menu's outside press: its children keep the layout of the sidebar. */
+.network-picker { display: contents; }
 .network-select { width: 46px; height: 44px; margin: 0 auto 21px; border: 1px solid #8adff219; border-radius: 14px; background: #173240; color: #89deef; display: grid; place-items: center; }
 .network-select:hover { background: #214354; }
 .network-select > span:nth-child(2), .network-select > svg { display: none; }

@@ -268,6 +268,9 @@ export default function App() {
   const dismissProfileMenu = useCallback(() => setWalletMenu(false), []);
   useDismiss(walletMenu, dismissProfileMenu, profileMenuButton, profileMenu);
   const [networkMenu, setNetworkMenu] = useState(false);
+  const networkPicker = useRef<HTMLDivElement>(null);
+  const dismissNetworkMenu = useCallback(() => setNetworkMenu(false), []);
+  useDismiss(networkMenu, dismissNetworkMenu, networkPicker);
   const [sidebarLabels, setSidebarLabels] = useState(() => readPreference("sidebarLabels"));
   const [devMode, setDevMode] = useState(() => readPreference("devMode"));
   const [lockMinutes, setLockMinutes] = useState(readLockMinutes);
@@ -1201,10 +1204,12 @@ export default function App() {
       </button>
       <button className="icon-button sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X size={18} /></button>
     </div>
+    <div className="network-picker" ref={networkPicker}>
     <button className="network-select" type="button" onClick={() => setNetworkMenu(!networkMenu)} aria-expanded={networkMenu} aria-label={`${networkLabel}, choose network`} title="Choose network">
       <span className="network-avatar"><Globe2 size={18} /></span><span><strong>IceRoot</strong><small>{networkLabel}</small></span><ChevronDown size={15} />
     </button>
     {networkMenu && <NetworkOptions devMode={devMode} current={activeProfile.network} name={chainName} onChoose={choice => setAction({ kind: "network", choice })} onClose={() => setNetworkMenu(false)} />}
+    </div>
     <div className="sidebar-nav" data-more-above={navMore.above || undefined} data-more-below={navMore.below || undefined}>
       <nav id="wallet-navigation-items" ref={setNavList} aria-label="Main navigation" onScroll={event => { followNavHint(event); readNavMore(); }} onKeyDown={moveInNav}>
         {navSections.map(section => {
@@ -1365,7 +1370,7 @@ export default function App() {
           : action ? <WalletActionFlow theme={state.theme} onWallet={mode => { setAction(null); openCreateWallet(mode); }} key={`${action.kind}-${"wallet" in action ? action.wallet.id : "contact" in action ? action.contact?.id ?? "new" : "new"}`} action={action} net={net} requireResetPassword={action.kind === "reset"} onSave={applyWalletChange} onExit={() => setAction(null)} /> : <>
           {page === "overview" && (withoutWallets
             ? <div className="dashboard-view">
-              <EmptyWalletCard name={state.profileName} copy={overviewCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
+              <EmptyWalletCard name={state.hideName ? null : state.profileName} copy={overviewCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
               {walletProps ? <NetworkStatusPanel net={walletProps.net} height={walletProps.data.height} calendar={calendar} /> : <Overview state={state} onNavigate={navigate} onSelect={openWallet} />}
             </div>
             : walletProps
@@ -1373,14 +1378,14 @@ export default function App() {
               : <Overview state={state} onNavigate={navigate} onSelect={openWallet} />)}
           {(page === "wallets" || page === "walletDetail") && <Wallets key={selected?.id} tab={walletTab} onTab={setWalletTab} onSaveIcon={saveIcon("wallets")} detail={page === "walletDetail"} isValidator={isValidator} profileId={activeProfile.id} networkName={networkLabel} data={data} net={checkedNet} state={state} selected={selected} calendar={calendar} onSetup={openSetup} onSelect={openWallet} onCopy={copy} onRename={wallet => setAction({ kind: "renameWallet", wallet })} onDelete={wallet => openDeletion({ kind: "deleteWallet", wallet })} onShowPhrase={wallet => setAction({ kind: "showPhrase", wallet })} onNavigate={navigate} onManageAsset={selected?.kind === "phrase" ? id => { setManageAssetId(id); navigate("assets"); } : undefined} />}
           {page === "assets" && (withoutWallets
-            ? <EmptyWalletCard name={state.profileName} copy={assetsCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
+            ? <EmptyWalletCard name={state.hideName ? null : state.profileName} copy={assetsCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
             : walletProps
               ? operationProps
                 ? <AssetPage key={selected?.id} {...operationProps} account={operationProps.operations} initialAssetId={manageAssetId} onClearInitialAsset={() => setManageAssetId(null)}><WalletAssets {...walletProps} heading={nativeTicker(walletProps.net)} /></AssetPage>
                 : <WalletAssets {...walletProps} />
               : <Assets />)}
           {page === "activity" && (withoutWallets
-            ? <EmptyWalletCard name={state.profileName} copy={activityCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
+            ? <EmptyWalletCard name={state.hideName ? null : state.profileName} copy={activityCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
             : walletProps ? <WalletActivity {...walletProps} onManageAsset={selected?.kind === "phrase" ? id => { setManageAssetId(id); navigate("assets"); } : undefined} /> : <ActivityPage />)}
           {page === "send" && (!selected || selected.kind !== "phrase"
             ? renderSigningPrompt("send a transfer")
@@ -1404,7 +1409,7 @@ export default function App() {
               ? <NamesPage key={selected.id} walletIcon={selected.icon} {...operationProps} signingPrompt={selected.kind !== "phrase" ? renderSigningPrompt("manage names") : undefined} />
               : <WalletOffline>Connect to the confirmed network to read the wallet’s name.</WalletOffline>)}
           {page === "receive" && (!selected
-            ? <EmptyWalletCard name={state.profileName} copy={receiveCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
+            ? <EmptyWalletCard name={state.hideName ? null : state.profileName} copy={receiveCopy} notice={creationNotice} onCreate={() => openCreateWallet("create")} onImport={() => openCreateWallet("import")} onTrack={() => openSetup("watch")} />
             : walletProps ? <WalletReceive {...walletProps} /> : <Receive selected={selected} onSetup={openSetup} />)}
           {page === "contacts" && <Contacts contacts={state.contacts} theme={state.theme} onSaveIcon={saveIcon("contacts")} privateMode={state.hideBalances} onAdd={() => openContact()} onEdit={openContact} onDelete={contact => setAction({ kind: "removeContact", contact })} onCopy={copy} />}
           {page === "governance" && (walletProps

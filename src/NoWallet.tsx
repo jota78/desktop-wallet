@@ -20,7 +20,8 @@ export function EmptyWalletCard({
   onImport,
   onTrack,
 }: {
-  name: string;
+  /** Null while the profile hides its name. */
+  name: string | null;
   copy: NoWalletCopy;
   notice?: string;
   onCreate: () => void;
@@ -29,7 +30,7 @@ export function EmptyWalletCard({
 }) {
   return (
     <section className="panel empty-wallet-card" aria-labelledby="empty-wallet-heading">
-      <p className="no-wallet-greeting">Hello, {name}.</p>
+      <p className="no-wallet-greeting">{name === null ? "Hello." : `Hello, ${name}.`}</p>
       <h2 id="empty-wallet-heading">{copy.heading}</h2>
       <p>{copy.body}</p>
       {notice && <p className="no-wallet-note" role="status">{notice}</p>}
@@ -127,5 +128,5 @@ export const receiveCopy: NoWalletCopy = {
 
 export const overviewCopy: NoWalletCopy = {
   heading: "You haven't added a wallet yet",
-  body: "Explore Validators, Network, and Settings anytime, or create, import, or track a wallet here when you're ready.",
+  body: "Explore Validators and Settings anytime, or create, import, or track a wallet here when you're ready.",
 };

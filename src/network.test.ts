@@ -77,3 +77,9 @@ test("tells a node that does not answer from every other failure", async () => {
     expect(isNodeFailure(error)).toBe(false);
   }
 });
+
+test("a node that answers 5xx is unavailable, and did not refuse the request", () => {
+  const failed = new ChainError("refused", "The network is unavailable.", { status: 503 });
+  expect(isNodeFailure(failed)).toBe(true);
+  expect(errorText(failed, "Could not read the account")).toBe("The network is unavailable. Try again in a moment.");
+});

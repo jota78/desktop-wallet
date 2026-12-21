@@ -3459,3 +3459,21 @@ test("a fresh install starts onboarding with Alpine selected", async () => {
   expect(await screen.findByRole("radio", { name: "Alpine" })).toHaveProperty("checked", true);
   expect(testVault.mocks.save).not.toHaveBeenCalled();
 });
+
+test("the sidebar's network list closes on Escape and on a press outside it, as the profile menu does", async () => {
+  mocks.open.mockResolvedValue({ net, nethash: net.chain.nethash });
+  render(<App />);
+  await unlockFromChooser("Test profile");
+  await screen.findByRole("navigation", { name: "Main navigation" });
+  const button = document.querySelector<HTMLButtonElement>(".sidebar .network-select")!;
+  const list = () => document.querySelector(".sidebar .network-options");
+  fireEvent.click(button);
+  expect(list()).not.toBeNull();
+  fireEvent.pointerDown(list()!);
+  expect(list()).not.toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(list()).toBeNull();
+  fireEvent.click(button);
+  fireEvent.pointerDown(document.body);
+  expect(list()).toBeNull();
+});
