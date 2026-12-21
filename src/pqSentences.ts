@@ -12,6 +12,19 @@ const KEY_REFUSALS = {
   key_is_validator_key: "A validator already uses this key. Choose another wallet and review again. Nothing was sent."
 };
 
+/** Why the network does not take a name. Sending the same transaction again cannot help. */
+const NAME_REFUSALS = {
+  name_taken: "That name is already taken. Choose another name. Nothing was sent.",
+  name_reserved: "That name is reserved. Choose another name. Nothing was sent.",
+  name_banned: "That name is not allowed. Choose another name. Nothing was sent.",
+  name_forbidden_substring: "That name contains a word that is not allowed. Choose another name. Nothing was sent."
+};
+
+/** The shared review exposes the displayed refusal. These replies need another name. */
+export function needsDifferentName(message: string): boolean {
+  return Object.values(NAME_REFUSALS).includes(message);
+}
+
 /** The shared review exposes the displayed refusal. These replies need a different member. */
 export function needsDifferentMember(message: string): boolean {
   return Object.values(KEY_REFUSALS).includes(message);
@@ -24,6 +37,8 @@ const OWN_REFUSALS: Readonly<Record<string, string>> = {
   // The node's view of the account cannot place a claim of a lock that is not there, or an accept by the holder: it is not an outage.
   view_unavailable: "The node could not place this transaction among the account's waiting transactions. If you are claiming a lock or accepting an authority, check that the lock or the offer is still open and meant for this account. Then try again.",
   ...KEY_REFUSALS,
+  ...NAME_REFUSALS,
+  already_has_name: "This account already holds a name, and an account holds one at most. Nothing was sent.",
 };
 
 /** The words for a refusal of a send step, or undefined when no table has any for `code`. */
