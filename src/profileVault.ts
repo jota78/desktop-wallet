@@ -245,6 +245,9 @@ export async function changeProfilePassword(profileId: string, oldPassword: stri
       oldPassword: secret(oldPassword),
       newPassword: secret(newPassword),
     });
+    // The native side has wiped every open wallet key with the change: this page forgets its handles too, so that the
+    // next signature opens the key again.
+    lockAll();
     return;
   }
   if (!vaultUnlocked || activeVaultId !== profileId) {
