@@ -79,7 +79,8 @@ import { VotePage } from "./VotePage";
 import { NamesPage } from "./NamesPage";
 import { AssetPage } from "./AssetPage";
 import { walletOperations } from "./walletOperations";
-import { forgetUnresolved } from "./shared/wallet-ops/transferSession";
+import { forgetUnresolved, settleUnresolved } from "./shared/wallet-ops/transferSession";
+import { trustedChain } from "./shared/wallet-ops/pqSend";
 import { WalletActionFlow } from "./WalletFlows";
 import { RecipientSession } from "./recipientNames";
 import type { WalletAction, WalletChange, SetupStep } from "./WalletFlows";
@@ -806,8 +807,9 @@ export default function App() {
     if (change.kind === "reset") {
       await flushPendingSaves();
       lockAll();
-      forgetUnresolved();
       const empty = await resetAllProfiles({ profileId: activeProfile.id, password: change.password, confirmReset: true });
+      // Only now: a wrong password removes nothing, so the note of an unanswered send stays too.
+      forgetUnresolved();
       lastPersistedProfile.current = null;
       latestUnlocked.current = null;
       sessionEpoch.current += 1;
@@ -865,7 +867,8 @@ export default function App() {
       });
       const gone = new Set(outcome.deleted);
       if (gone.size) {
-        forgetUnresolved();
+        // The other wallets keep the note of a send that got no answer.
+        for (const wallet of activeProfile.wallets) if (gone.has(wallet.id)) settleUnresolved(wallet.address, undefined, trustedChain(activeProfile.network));
         setData(current => current && { ...current, wallets: current.wallets.filter(wallet => !gone.has(wallet.ref.id)), unreadable: current.unreadable.filter(item => !gone.has(item.ref.id)) });
       }
       return outcome;
@@ -1134,8 +1137,8 @@ export default function App() {
         setProfileIndex(next);
       }}
       onRemove={async (id, auth: RemoveProfileAuth) => {
-        forgetUnresolved();
         const next = await removeProfileVault(id, auth);
+        forgetUnresolved();
         setProfileIndex(next);
       }}
     />;
