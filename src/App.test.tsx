@@ -3459,3 +3459,19 @@ test("a fresh install starts onboarding with Alpine selected", async () => {
   expect(await screen.findByRole("radio", { name: "Alpine" })).toHaveProperty("checked", true);
   expect(testVault.mocks.save).not.toHaveBeenCalled();
 });
+
+test("the inactivity timer says why it closed Create profile", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    testVault.seed({ userProfiles: [] });
+    localStorage.clear();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Welcome to IceRoot" });
+    fireEvent.click(screen.getByRole("button", { name: "Create profile" }));
+    fireEvent.change(screen.getByLabelText("Profile name"), { target: { value: "Home" } });
+    await act(() => vi.advanceTimersByTimeAsync(lockMs(5) + 1_000));
+    expect(await screen.findByText("Closed after five minutes without input. Please start again.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Create profile" }));
+    expect(screen.queryByText(/without input/)).toBeNull();
+  } finally { lockAll(); window.localStorage.clear(); vi.useRealTimers(); }
+});

@@ -64,6 +64,7 @@ export function ProfileChooser({
   banner,
   profiles,
   error,
+  notice,
   onSelect,
   onCreate,
   onOrphans,
@@ -74,6 +75,8 @@ export function ProfileChooser({
   banner?: ReactNode;
   profiles: ProfileSummary[];
   error: string | null;
+  /** Why the screen before this one closed, such as the inactivity timer. */
+  notice?: string;
   onSelect: (profile: ProfileSummary) => void;
   onCreate: () => void;
   onOrphans?: () => void;
@@ -269,6 +272,7 @@ export function ProfileChooser({
       <button className="button button-primary onboarding-primary" onClick={onCreate}><Plus size={16} /> Create profile</button>
       {onOrphans && <button className="button button-ghost" onClick={onOrphans}>Show unused keystores</button>}
       {!profiles.length && <p className="onboarding-fine">Your profile metadata and wallet recovery phrases stay on this device, encrypted under your profile password. Keys open in memory when needed and are released when the profile locks.</p>}
+      {notice && <p className="onboarding-note" role="status">{notice}</p>}
       {error && <p className="onboarding-error" role="alert">{error}</p>}
     </section></OnboardingFrame>;
 }

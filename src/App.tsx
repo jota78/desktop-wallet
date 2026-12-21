@@ -143,6 +143,10 @@ const HISTORY_LIMIT = 100;
 function creationStopped(minutes: LockMinutes): string {
   return `Profile locked after ${LOCK_PERIOD_WORDS[minutes]} without input. Wallet creation stopped and its recovery phrase was discarded.`;
 }
+/** Said when the inactivity timer closes "Create profile" or "Upgrade profile", which have no profile to lock yet. */
+function openingStopped(minutes: LockMinutes): string {
+  return `Closed after ${LOCK_PERIOD_WORDS[minutes]} without input. Please start again.`;
+}
 /** The toast of the inactivity lock. An alert's toast does not replace it while it shows. */
 const LOCK_NOTICE = "Profile locked after inactivity";
 
@@ -609,6 +613,8 @@ export default function App() {
       if (!current) {
         sessionEpoch.current += 1;
         setPromptEpoch(epoch => epoch + 1);
+        const minutes = lockMinutesNow.current;
+        if (reason === "idle" && openingProfile.current && minutes !== "session") setLockNotice(openingStopped(minutes));
         setCreatingProfile(false);
         setMigratingProfileId(null);
         // Migration can have saved an encrypted vault before the last
@@ -1126,8 +1132,9 @@ export default function App() {
       theme={profileIndex.theme}
       profiles={profileIndex.profiles}
       error={storageError}
+      notice={lockNotice || undefined}
       onSelect={handleSelectProfile}
-      onCreate={() => setCreatingProfile(true)}
+      onCreate={() => { setLockNotice(""); setCreatingProfile(true); }}
       onOrphans={orphanCount > 0 ? () => setShowOrphans(true) : undefined}
       onRename={async (id, name, password) => {
         const next = await renameLockedProfile(id, name, password);
