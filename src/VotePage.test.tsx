@@ -477,6 +477,16 @@ test("selecting the page respects the relay maximum and exact remainder, and nev
   expect(command).not.toHaveBeenCalled();
 });
 
+test.each([true, false])("the holder's own wallet name is shown as typed, signing wallet: %s", async canSign => {
+  const { props } = testOperationScreen({});
+  props.operations.votingOptions.mockResolvedValue({ ...options, validators: [{ name: "alder", address: addressFor("alder") }] });
+  render(<VotePage {...props} walletName={"\u2600\uFE0F Savings"} canSign={canSign} signingPrompt={<p>Choose another wallet.</p>} />);
+  await screen.findByRole("button", { name: "Details for alder" });
+  expect(document.body.textContent).toContain("From \u2600\uFE0F Savings");
+  expect(document.body.textContent).not.toContain("u{FE0F}");
+  if (!canSign) expect(document.body.textContent).toContain("\u2600\uFE0F Savings is view-only");
+});
+
 test("a view-only wallet can inspect a full address without offering selection or review", async () => {
   const { props, command } = testOperationScreen({});
   const address = addressFor("alder");

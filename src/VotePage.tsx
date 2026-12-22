@@ -10,7 +10,7 @@ import { VoteEntries, WalletSelect, type WalletPageProps } from "./WalletPages";
 import { ValidatorTable } from "./ValidatorTable";
 import { refusedVote, voteBlocked } from "./voteAttestation";
 import { VoteAlert } from "./VoteReview";
-import { formatAmount, safeText } from "./walletData";
+import { formatAmount } from "./walletData";
 import "./wallet-operations.css";
 
 type VotePageProps = Omit<OperationScreenProps, "onExit"> & {
@@ -187,7 +187,7 @@ function VoteFlow(props: VotePageProps & {
       </div>
     </dl>
     {!allowed && (!identity.canVote ? <p>{copy.validatorCannotVote}</p>
-      : <details className="vt-view-only"><summary>{safeText(props.walletName)} is view-only · Choose a signing wallet</summary>
+      : <details className="vt-view-only"><summary>{props.walletName} is view-only · Choose a signing wallet</summary>
         {props.signingPrompt ?? <p>Select a wallet that can sign to change its vote.</p>}
       </details>)}
     {!validators.length && <p>{copy.noValidators}</p>}
@@ -197,7 +197,7 @@ function VoteFlow(props: VotePageProps & {
         warning: allowed && <VoteAlert validators={validators} flagged={flagged} remove={() => remove(flagged)} /> }}
       actions={allowed && actions} />
     <div className="vt-context">
-      <p>From <strong>{safeText(props.walletName)}</strong> · Choose {minimum}–{rules.maxEntries} validators. {copy.voteHelp}</p>
+      <p>From <strong>{props.walletName}</strong> · Choose {minimum}–{rules.maxEntries} validators. {copy.voteHelp}</p>
       {!editing && wallet && <WalletSelect {...wallet} />}
     </div>
     {current.length < identity.vote.length && <p role="status">Some validators in your current vote are unavailable. A new vote replaces the entire list.</p>}
