@@ -2734,10 +2734,10 @@ test("the wallet index remembers its layout separately and opens the selected vo
   }
 });
 
-test("the wallet index never calls missing vote data an empty vote", async () => {
+test("the wallet index never calls unreadable vote data an empty vote", async () => {
   loadHeldProfile();
   const [held] = recordedAddresses();
-  const { net: unknown } = await recordedNetwork({ overrides: { "/account/details": { address: held, ever_validator: false } } });
+  const { net: unknown } = await recordedNetwork({ overrides: { "/account/details": { address: held, ever_validator: false, vote: null } } });
   mocks.open.mockResolvedValue({ net: unknown, nethash: unknown.chain.nethash });
   render(<App />);
   await unlockFromChooser("Test profile");
@@ -2752,6 +2752,23 @@ test("the wallet index never calls missing vote data an empty vote", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Voting" }));
   expect(screen.getByText("Vote status unavailable")).toBeTruthy();
   expect(screen.queryByText("This wallet does not vote.")).toBeNull();
+});
+
+test("a wallet for which the node names no vote is not voting, and may start to", async () => {
+  loadHeldProfile();
+  const { net: idle } = await recordedNetwork();
+  mocks.open.mockResolvedValue({ net: idle, nethash: idle.chain.nethash });
+  render(<App />);
+  await unlockFromChooser("Test profile");
+  await screen.findByText(/^Read at block/, { selector: ".connection-note" });
+  fireEvent.click(screen.getByRole("button", { name: "Wallets" }));
+  expect(screen.getAllByText("Not voting").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Vote status unavailable")).toBeNull();
+  fireEvent.click(screen.getByText("Main", { selector: ".wallet-card strong" }));
+  const detail = within(screen.getByRole("main"));
+  expect(detail.getByRole("button", { name: "Start voting" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Voting" }));
+  expect(screen.getByText("This wallet does not vote.")).toBeTruthy();
 });
 
 test("My wallets Total balance counts the recovery-phrase wallet only, not the tracked address, and says so", async () => {

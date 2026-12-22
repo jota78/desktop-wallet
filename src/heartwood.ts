@@ -460,8 +460,8 @@ export class HeartwoodReader {
           ("basis_points" in item && "basisPoints" in item && item["basis_points"] !== item["basisPoints"])) conflictingVote = true;
       if (validator !== null && bp !== null && Number.isSafeInteger(bp) && bp >= 0) vote.push({ validator, basisPoints: bp });
     }
-    // Preserve the entries the reader accepts, but only summarize a complete allocation or an explicit empty vote.
-    const voteUnavailable = conflictingVote || details["address"] !== address || !Array.isArray(details["vote"]) || vote.length !== rawVote.length ||
+    // Preserve the entries the reader accepts, but only summarize a complete allocation or no vote. The node omits `vote` for an account without one.
+    const voteUnavailable = conflictingVote || details["address"] !== address || ("vote" in details && !Array.isArray(details["vote"])) || vote.length !== rawVote.length ||
       new Set(vote.map(entry => entry.validator)).size !== vote.length ||
       vote.some(({ validator, basisPoints }) => !/^[a-z]{1,20}$/.test(validator) || basisPoints === 0) ||
       (vote.length > 0 && vote.reduce((sum, entry) => sum + entry.basisPoints, 0) !== 10_000);
