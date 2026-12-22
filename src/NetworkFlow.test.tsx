@@ -50,3 +50,15 @@ test("a profile without an indexer of its own gets none", () => {
   choose(/^Custom/);
   expect([node().value, indexer().value]).toEqual(["192.168.1.5:9000", ""]);
 });
+
+test.each([
+  ["its own node, Dev mode off", OWN, false, true],
+  ["its own node, Dev mode on", OWN, true, false],
+  ["Devnet, Dev mode off", DEVNET, false, false],
+  ["Testnet, Dev mode off", { kind: "testnet", relay: "https://api-testnet.iceroot.com/api" } as NetworkSetting, false, false],
+] as const)("a profile on %s is told where Custom went only when it needs to know", (_name, current, devMode, told) => {
+  open(current, devMode);
+  const note = screen.queryByText(/turn on Dev mode/);
+  expect(!!note).toBe(told);
+  if (note) expect(note.textContent).toContain("192.168.1.5:9000");
+});

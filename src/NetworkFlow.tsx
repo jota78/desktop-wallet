@@ -4,7 +4,7 @@ import { Flow } from "./Flow";
 import { NetworkPicker } from "./NetworkPicker";
 import type { NetworkSetting } from "./network";
 import { networkLabel } from "./NetworkMenu";
-import type { PickedNetwork, SelectableNetwork } from "./networks";
+import { isDevnetSetting, type PickedNetwork, type SelectableNetwork } from "./networks";
 import type { NodeLook } from "./heartwoodNetwork";
 
 /** The address of a node without its scheme and `/api`, as the summaries show it. */
@@ -54,6 +54,7 @@ export function NetworkFlow({ current, devMode = false, initialChoice = "testnet
       </div>
     </div> : <div className="flow-form">
       <p className="flow-intro">Choose the network this profile connects to. You can change it at any time.</p>
+      {!devMode && current.kind === "custom" && !isDevnetSetting(current) && <p className="flow-intro">This profile uses its own node, {shortAddress(current.relay)}, and stays connected to it until you switch. To enter another node address, turn on Dev mode in the sidebar.</p>}
       <NetworkPicker devMode={devMode} initial={current} initialChoice={initialChoice} confirmLabel="Use this network" onConfirm={(picked, look: NodeLook | null) => setAsking({ picked, label: networkLabel(picked, look?.config.name) })} />
     </div>}
   </Flow>;
