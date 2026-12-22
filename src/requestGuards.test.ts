@@ -213,7 +213,7 @@ test("the open locks sent to an account are traced to the transactions that open
     return { transactions: [{ ...item, transaction: { ...item.transaction, transaction_identifier: { hash: id } } }], total_count: 1 };
   });
   const reader = chain({ root: 0n, tny: 0n }, {
-    "/network/configuration": () => ({ epoch_unix: 1_700_000_000, milestone: { blockTime: 8 }, seedbed: {} }),
+    "/network/configuration": () => ({ epoch_unix: 1_700_000_000, milestone: { blockTime: 8 }, seedbed: { time_locks: true, htlc: true } }),
     "/account/locks": () => ({ locks }),
     "/lock": body => ({ lock: { lock_id: body["lock_id"], kind: "time-lock", state: "open", created: { transaction_identifier: { hash: created.get(body["lock_id"] as string) }, height: 12 } } }),
     "/search/transactions": search,

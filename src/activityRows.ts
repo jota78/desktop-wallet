@@ -59,7 +59,10 @@ export async function incomingLockRowsFrom(reader: HeartwoodReader, address: str
     if (++pages > MAX_LOCK_PAGES) throw new ChainError("unavailable", "The incoming locks could not be read.");
   });
   checkActive();
-  const release: Pick<AssetRelease, "epochUnix" | "blockTime"> | undefined = await readRelease(reader).catch(() => undefined);
+  const release = await readRelease(reader).catch(() => undefined);
+  checkActive();
+  // Without a lock feature the node has no route for locks, so there is nothing to check.
+  if (release && !release.timeLocks && !release.htlc) { lockCaches.delete(connection); return []; }
   const first = await windowAt(0);
   checkActive();
   if (!first.locks.length) { lockCaches.delete(connection); return []; }
