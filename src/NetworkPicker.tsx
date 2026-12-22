@@ -92,7 +92,9 @@ export function NetworkPicker({ devMode = false, initial, initialChoice, confirm
   function choose(id: string) {
     if (id !== "testnet" && id !== "devnet" && id !== "custom") return;
     if (!choices.some(option => option.id === id && option.available)) return;
-    if (id === "custom" && choice !== "custom") setIndexerText("");
+    // The saved indexer belongs to the saved node: it comes back beside it, and never beside another node.
+    if (id === "custom" && choice !== "custom")
+      setIndexerText(isCustomInitial && initial.indexer && relayText === hostPort(initial.relay) ? hostPort(initial.indexer) : "");
     setChoice(id); setSeen(null); setUnread(null); setError("");
   }
   async function confirm() {
