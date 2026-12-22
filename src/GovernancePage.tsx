@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { REQUEST_TIMEOUT_MS } from "./heartwood";
+import { ChainError, REQUEST_TIMEOUT_MS } from "./heartwood";
 import type { AccountInfo } from "./chainTypes";
 import { accountDetails, canVote, heartwoodOf } from "./heartwoodNetwork";
 import { CurrentVote, WalletSelect, type WalletPageProps } from "./WalletPages";
@@ -37,7 +37,12 @@ function useSeating({ net, data }: WalletPageProps) {
       const seated = new Set(roster.keys());
       const standby = new Set(validators.filter(v => v.status === "active" && !seated.has(v.address)).map(v => v.address));
       finish({ seated, standby });
-    }, () => finish(null));
+    }, (error: unknown) => {
+      if (!current) return;
+      const later = error instanceof ChainError && error.details["laterBlock"] === true;
+      // Keep the last complete snapshot, with its own time limit, until both reads meet one block.
+      setResult(last => later && last?.reader === reader && last.seating ? last : { reader, validators, block: directoryBlock, seating: null });
+    });
     return () => { current = false; };
   }, [reader, directoryBlock, validators]);
   const available = reader && directoryBlock;

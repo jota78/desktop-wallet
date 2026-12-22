@@ -575,6 +575,8 @@ export class HeartwoodReader {
   async roundValidators(block: string): Promise<ReadonlyMap<string, string>> {
     const answer = await this.#ask(this.target.relay, "/round/validators");
     const rows = list(answer["validators"], "validators");
+    // A block that lands between the directory read and this one is no fault of the answer; the next refresh reads both again.
+    if (Number(directoryBlock(answer).split(":")[0]) > Number(block.split(":")[0])) throw new ChainError("unavailable", "The seats belong to a later block.", { laterBlock: true });
     if (directoryBlock(answer) !== block || count(answer["seats"], "seats") !== rows.length) bad("round validators");
     const roster = new Map<string, string>();
     const names = new Set<string>();
