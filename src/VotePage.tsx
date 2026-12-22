@@ -80,6 +80,8 @@ function VoteFlow(props: VotePageProps & {
   const { options: { validators: listed, rules, identity }, wallet, editing, allowed, onAction, onExit } = props;
   const [checked, setChecked] = useState<Options["validators"] | null>(null);
   const [unverified, setUnverified] = useState<readonly string[]>([]);
+  // The names a complete, fresh list no longer confirms. A failed read names nobody.
+  const [unlisted, setUnlisted] = useState<readonly string[]>([]);
   const validators = checked ?? listed;
   const view = wallet?.data.wallets.find(item => item.ref.id === wallet.selectedWalletId);
   const vote = useVoteForm(rules, validators);
@@ -122,9 +124,10 @@ function VoteFlow(props: VotePageProps & {
       if (signal.aborted) return false;
       setChecked(updated);
       setUnverified(missing);
+      setUnlisted(missing);
       return !missing.length && !updated.some(item => names.includes(item.name) && voteBlocked(item));
     } catch {
-      if (!signal.aborted) setUnverified(names);
+      if (!signal.aborted) { setUnverified(names); setUnlisted([]); }
       return false;
     }
   }
@@ -208,7 +211,7 @@ function VoteFlow(props: VotePageProps & {
   if (!allowed) return page;
   return <WalletOperationFlow {...props} title={copy.voteTitle} form={vote.form} ready={ready}
     voteTable={{ validators, replacesVote: identity.vote.length > 0, refused, recheck,
-      flagged: verifiedFlags, remove: () => remove(verifiedFlags), refreshFailed: unverified.length > 0 }}>
+      flagged: verifiedFlags, remove: () => remove(verifiedFlags), refreshFailed: unverified.length > 0, unlisted }}>
     {page}
   </WalletOperationFlow>;
 }

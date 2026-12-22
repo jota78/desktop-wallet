@@ -19,10 +19,11 @@ export type VoteContext = {
   remove: () => void;
   recheck: (signal: AbortSignal) => Promise<boolean>;
   refreshFailed: boolean;
+  unlisted: readonly string[];
   refused: (validator: unknown, names: readonly string[]) => Promise<string>;
 };
 
-type VoteReviewProps = Pick<VoteContext, "validators" | "replacesVote" | "flagged" | "remove" | "refreshFailed"> & {
+type VoteReviewProps = Pick<VoteContext, "validators" | "replacesVote" | "flagged" | "remove" | "refreshFailed" | "unlisted"> & {
   review: Extract<Review, { kind: "transaction" }>;
   refusal?: string;
   checkAgain: () => void;
@@ -47,7 +48,7 @@ export function VoteAlert({ validators, flagged, remove, refusal }: Pick<VoteRev
   </div>;
 }
 
-export function VoteReview({ review, validators, replacesVote, flagged, remove, refusal, refreshFailed, checkAgain }: VoteReviewProps) {
+export function VoteReview({ review, validators, replacesVote, flagged, remove, refusal, refreshFailed, unlisted, checkAgain }: VoteReviewProps) {
   const [expanded, setExpanded] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
   const listId = useId();
@@ -93,6 +94,7 @@ export function VoteReview({ review, validators, replacesVote, flagged, remove, 
     {needsCheck && <div ref={warnings}>
       {refreshFailed && !refusal && <div className="vote-alert" role="alert">
         <span>Could not verify every selected validator. Check again before signing.</span>
+        {unlisted.length > 0 && <span>The relay does not list <strong>{unlisted.map(safeText).join(", ")}</strong> as active at the same address any more. If that stays so, choose Edit details and take {unlisted.length === 1 ? "it" : "them"} out of your vote.</span>}
         <button type="button" className="button button-secondary" onClick={checkAgain}>Check again</button>
       </div>}
       <VoteAlert validators={validators} flagged={flagged} remove={remove} refusal={refusal} />
