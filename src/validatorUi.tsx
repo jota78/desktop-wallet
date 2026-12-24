@@ -11,7 +11,8 @@ import { formatAmount } from "./walletData";
 
 export type ReadState<T> =
   | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly data: T }
+  /** `failed` holds the words of a refresh that failed after this data was read. */
+  | { readonly status: "ready"; readonly data: T; readonly failed?: string }
   | { readonly status: "error"; readonly message: string; readonly notFound: boolean; readonly busy: boolean };
 
 /** The words of a failed read. A busy indexer is named as such; an unknown validator says so. */
@@ -25,7 +26,8 @@ export function failure(error: unknown, what: string): { message: string; notFou
 
 /**
  * Reads when the identity changes or Retry is pressed. Refreshes received during a read are coalesced
- * into one follow-up read so the last update is always fetched.
+ * into one follow-up read so the last update is always fetched. A refresh that fails keeps the data read
+ * before and says so; only an indexer that does not know the validator any more takes it away.
  */
 export function useRead<T>(load: () => Promise<T>, identity: string, refresh: unknown, what: string) {
   const [state, setState] = useState<ReadState<T>>({ status: "loading" });
@@ -34,11 +36,14 @@ export function useRead<T>(load: () => Promise<T>, identity: string, refresh: un
   const active = useRef<{ cancelled: boolean; running: boolean; refresh: unknown } | null>(null);
   const loadRef = useRef(load);
   loadRef.current = load;
+  const readFor = useRef(identity);
 
   useEffect(() => {
     const request = { cancelled: false, running: false, refresh: undefined as unknown };
     active.current = request;
-    setState({ status: "loading" });
+    const same = readFor.current === identity;
+    readFor.current = identity;
+    setState(current => same && current.status === "ready" ? current : { status: "loading" });
     return () => { request.cancelled = true; };
   }, [identity, attempt]);
 
@@ -55,7 +60,8 @@ export function useRead<T>(load: () => Promise<T>, identity: string, refresh: un
         const data = await loadRef.current();
         if (!request.cancelled) setState({ status: "ready", data });
       } catch (error) {
-        if (!request.cancelled) setState({ status: "error", ...failure(error, what) });
+        const told = failure(error, what);
+        if (!request.cancelled) setState(current => current.status === "ready" && !told.notFound ? { ...current, failed: told.message } : { status: "error", ...told });
       }
       if (request.cancelled) return;
       if (!Object.is(requested, request.refresh)) {
@@ -75,10 +81,11 @@ export function useQueueBusy(queue: ReadQueue): boolean {
   return useSyncExternalStore(listener => queue.subscribe(listener), () => queue.busy);
 }
 
-/** The line a section shows while it reads or after it failed; null when the data is there. */
+/** The line a section shows while it reads, after it failed, or when the data there could not be refreshed. */
 export function ReadStatus({ state, retry, reading, busyNow }: { state: ReadState<unknown>; retry: () => void; reading: string; busyNow?: boolean }): ReactNode {
   if (state.status === "loading") return <p role="status" className="flow-note">{busyNow ? "The indexer is busy. Trying again." : reading}</p>;
   if (state.status === "error") return <p role="alert" className={state.notFound ? "flow-note" : "flow-error"}>{state.message} {!state.notFound && <button type="button" className="text-link" onClick={retry}>Retry</button>}</p>;
+  if (state.failed) return <p role="alert" className="flow-error">{state.failed} What was read before is still shown. <button type="button" className="text-link" onClick={retry}>Retry</button></p>;
   return null;
 }
 

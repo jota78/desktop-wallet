@@ -72,8 +72,10 @@ export function RewardsSection(props: {
       if (!stopped) setTotals(current => current && { ...current, running: false });
     })().catch(error => {
       if (stopped) return;
-      setTotals(null);
-      setTotalsError(failure(error, "The totals could not be counted"));
+      const told = failure(error, "The totals could not be counted");
+      // The days counted so far stay, as in every other list of this page after a refresh that failed.
+      setTotals(current => current?.counted.size && !told.notFound ? { ...current, running: false } : null);
+      setTotalsError(told);
     });
     return () => { stopped = true; };
     // The run is wanted again after an address, a depth, a press of "Retry" or a tick of five minutes.

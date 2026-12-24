@@ -122,11 +122,19 @@ export function RoundsSection(props: SectionProps) {
   // Rounds that came after the first read shift the pages; the first page is read again and the earlier ones are dropped.
   useEffect(() => { setEarlier([]); }, [head?.rounds[0]?.round]);
   const shown = head ? [...head.rounds, ...earlier] : [];
+  const listed = useRef(shown);
+  listed.current = shown;
   async function loadEarlier() {
     setMore({ reading: true, error: null });
     try {
-      const page = await reads.rounds(address, shown.length, ROUNDS_PAGE);
-      setEarlier(current => [...current, ...page.rounds]);
+      let newest, page;
+      // A round that started during the read moved the list by one: the page is read again from the new list's end.
+      do {
+        newest = listed.current[0]?.round;
+        page = await reads.rounds(address, listed.current.length, ROUNDS_PAGE);
+      } while (listed.current[0]?.round !== newest);
+      const oldest = listed.current.at(-1)?.round ?? Infinity;
+      setEarlier(current => [...current, ...page.rounds.filter(entry => entry.round < oldest)]);
       setMore({ reading: false, error: null });
     } catch (error) { setMore({ reading: false, error: failure(error, "The earlier rounds could not be read").message }); }
   }

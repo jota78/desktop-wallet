@@ -90,7 +90,7 @@ function Body(props: WalletPageProps & { address: string; reads: ValidatorReads;
       {note && <p className="flow-note validator-banner" role="note">{note}</p>}
       {data && section === "overview" && <>
         <Overview net={net} record={data} seat={seat.state} refreshing={record.refreshing || seat.refreshing} privacy={privacy} calendar={props.calendar} appHeight={height} rate={rate} />
-        {seat.state.status === "error" && <ReadStatus state={seat.state} retry={seat.retry} reading="" />}
+        {seat.state.status !== "loading" && <ReadStatus state={seat.state} retry={seat.retry} reading="" />}
       </>}
       {data && section === "rewards" && <RewardsSection {...common} record={data} cacheKey={props.cacheKey} tick={tick} />}
       {data && section === "production" && <ProductionSection {...common} record={data} refresh={round} onRate={onRate} />}

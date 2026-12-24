@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import axe from "axe-core";
 import type { Network, ValidatorInfo } from "./chainTypes";
 import { ValidatorDashboard } from "./ValidatorDashboard";
+import { RewardsSection } from "./ValidatorRewards";
 import { ChainError } from "./shared/wallet-ops/heartwood";
 import recorded from "./test/validator-answers.json";
 import { addressFor } from "./test/addresses";
@@ -603,4 +604,92 @@ test("every section has no accessibility violations, with data, empty, failed an
   show(reads({ record: async () => { throw new ChainError("unavailable", "The network is unavailable. Try again in a moment."); } }));
   await screen.findByRole("alert");
   expect(await violations()).toEqual([]);
+});
+
+test("a failed refresh keeps the page and the open section, says so, and the next read clears it", async () => {
+  const down = new ChainError("unavailable", "The network is unavailable. Try again in a moment.");
+  const answer = async () => readValidatorRecord(clone(recorded.seated.record) as Json);
+  const record = vi.fn(answer);
+  const seat = vi.fn(async () => readSeat(clone(recorded.seated.seat) as Json));
+  const initial = asValidator();
+  const given = reads({ record, seat });
+  const view = (height: bigint) => <ValidatorDashboard net={net} data={{ ...initial, height }} selectedWalletId={ref.id}
+    onSelectWallet={() => {}} selected={ref} reads={given} cacheKey="test:refresh" onProfile={() => {}} />;
+  const dashboard = render(view(601n));
+  await waitFor(() => expect(facts()["Seat"]).toBe("Holds a seat"));
+  record.mockRejectedValueOnce(down);
+  seat.mockRejectedValueOnce(down);
+  await act(async () => { dashboard.rerender(view(602n)); });
+  expect(screen.getAllByRole("alert").map(alert => alert.textContent)).toEqual(Array(2).fill("The network is unavailable. Try again in a moment. What was read before is still shown. Retry"));
+  expect(facts()["Seat"]).toBe("Holds a seat");
+  await act(async () => { dashboard.rerender(view(603n)); });
+  expect(screen.queryByRole("alert")).toBeNull();
+  // A section keeps its page; Retry reads again without taking the page away.
+  open("Rewards");
+  await screen.findByText(/Page 1 of/);
+  fireEvent.click(screen.getByRole("button", { name: /Older|Next/ }));
+  await screen.findByText(/Page 2 of/);
+  record.mockRejectedValueOnce(down);
+  await act(async () => { dashboard.rerender(view(604n)); });
+  expect(screen.getByText(/Page 2 of/)).toBeTruthy();
+  let finish!: () => void;
+  record.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(answer()); }));
+  fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
+  expect(screen.getByText(/Page 2 of/)).toBeTruthy();
+  await act(async () => finish());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText(/Page 2 of/)).toBeTruthy();
+});
+
+test("a round that starts while earlier rounds are read leaves no round out and none twice", async () => {
+  const all = (newest: number) => Array.from({ length: newest }, (_, index) => newest - index);
+  let newest = 60;
+  const answer = (offset: number, limit: number) => readRounds({ block_identifier: { index: 600, hash: "b".repeat(64) }, timestamp: TIP, total_count: newest, rounds: all(newest).slice(offset, offset + limit).map(round => ({ round, snapshot_time_ms: TIP - round * 1000, rank: 3, seated: true, vote_weight: "5", voters: 1 })) });
+  let finish!: () => void;
+  const rounds = vi.fn(async (_address: string, offset: number, limit: number) => {
+    const page = answer(offset, limit);
+    if (rounds.mock.calls.length === 2) await new Promise<void>(resolve => { finish = resolve; });
+    return page;
+  });
+  const initial = asValidator();
+  const given = reads({ rounds, record: async () => { const record = readValidatorRecord(clone(recorded.seated.record) as Json); return { ...record, ranking: { ...record.ranking!, round: newest } }; } });
+  const view = (height: bigint) => <ValidatorDashboard net={net} data={{ ...initial, height }} selectedWalletId={ref.id}
+    onSelectWallet={() => {}} selected={ref} reads={given} cacheKey="test:rounds" onProfile={() => {}} />;
+  const dashboard = render(view(601n));
+  await screen.findByRole("heading", { name: "Overview" });
+  open("Ranking history");
+  const listed = () => within(screen.getByRole("table", { name: /Vote ranking by round/ })).getAllByRole("rowheader").map(cell => Number(cell.textContent));
+  await screen.findByRole("table", { name: /Vote ranking by round/ });
+  fireEvent.click(screen.getByRole("button", { name: "Show earlier rounds" }));
+  newest = 61;
+  await act(async () => { dashboard.rerender(view(602n)); });
+  expect(listed()[0]).toBe(61);
+  await act(async () => finish());
+  await waitFor(() => expect(listed().length).toBeGreaterThan(50));
+  expect(listed()).toEqual(all(61));
+  expect(screen.queryByRole("button", { name: "Show earlier rounds" })).toBeNull();
+});
+
+test("rewards: a recount that fails keeps the totals counted before", async () => {
+  const base = reads();
+  let down = false;
+  const given = reads({ rewardBlocks: async (address, query) => {
+    if (down && query.limit === 1) throw new ChainError("unavailable", "The network is unavailable. Try again in a moment.");
+    return base.rewardBlocks(address, query);
+  } });
+  const record = readValidatorRecord(clone(recorded.seated.record) as Json);
+  const view = (tick: number) => <RewardsSection net={net} reads={given} record={record} appHeight={601n} privacy={false} cacheKey="test:recount" tick={tick} />;
+  const section = render(view(0));
+  await screen.findByText(/^Counted 2 UTC days/);
+  const totals = () => document.querySelector(".validator-totals")?.textContent;
+  const before = totals();
+  expect(before).toContain("48.75 ROOT");
+  down = true;
+  await act(async () => { section.rerender(view(1)); });
+  expect(screen.getByRole("alert").textContent).toContain("The network is unavailable");
+  expect(totals()).toBe(before);
+  down = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByText(/^Counted 2 UTC days/);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
