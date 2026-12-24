@@ -16,7 +16,7 @@ import type { Placements, VerifyChallenge } from "./phraseCheck";
 import { RecoveryPhraseGuidance } from "./RecoveryPhraseDialog";
 import { PhraseCard } from "./PhraseCard";
 import { PhraseFields, unknownWords } from "./PhraseFields";
-import type { WalletReference } from "./storage";
+import { localName, type WalletReference } from "./storage";
 import "./create-wallet.css";
 
 /**
@@ -257,7 +257,7 @@ export function CreateWalletFlow({
     }
     finishingRef.current = true;
     try {
-      await onFinish({ id: result.id, name: name.trim(), kind: "phrase", address: result.address, publicKey: result.publicKey, index: 0, createdAt: new Date().toISOString() });
+      await onFinish({ id: result.id, name: localName(name), kind: "phrase", address: result.address, publicKey: result.publicKey, index: 0, createdAt: new Date().toISOString() });
       finishedRef.current = true;
     } catch (reason) {
       if (!mounted.current) {

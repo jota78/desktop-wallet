@@ -179,6 +179,11 @@ function validText(value: unknown, maxChars: number, allowEmpty = false, multili
   return [...value].every(char => !/\p{Cc}/u.test(char) || (multiline && (char === "\n" || char === "\t")));
 }
 
+/** A name typed for this device, as `validText` takes it: a tab from a pasted cell, or another control character, becomes a space. */
+export function localName(value: string): string {
+  return value.replace(/\p{Cc}+/gu, " ").trim();
+}
+
 export function validAddressReference(value: string): boolean {
   return value.length > 0 && new TextEncoder().encode(value).length <= 256 && !/[\s\p{Cc}]/u.test(value);
 }

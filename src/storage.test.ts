@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { nextPhrase } from "./test/phrases";
-import { loadAppState, parseProfileIndex, parseUserProfile, saveAppState, type AppState, type WalletReference } from "./storage";
+import { loadAppState, localName, parseProfileIndex, parseUserProfile, saveAppState, type AppState, type WalletReference } from "./storage";
 import { walletIconIds } from "./walletIcons";
 import { defaultNetwork } from "./network";
 import { lockAll } from "./keys";
@@ -322,4 +322,12 @@ test("browser metadata with malformed JSON is refused and left untouched", async
   saved = '{"version":2,';
   await expect(loadAppState()).rejects.toThrow(/Existing data was not changed/);
   expect(saved).toBe('{"version":2,');
+});
+
+test("a pasted name is saved as storage takes it, whatever control characters came with it", () => {
+  const profile = profileWith([]).userProfiles[0]!;
+  for (const [typed, name] of [["Ana\tSilva", "Ana Silva"], ["\tAna \u0085", "Ana"], ["Ana  Silva", "Ana  Silva"], ["Zoë ❄️", "Zoë ❄️"]] as const) {
+    expect(localName(typed)).toBe(name);
+    expect(parseUserProfile({ ...profile, name: localName(typed), contacts: [{ id: "c", name: localName(typed), address: "dAnna", note: "" }] }).name).toBe(name);
+  }
 });

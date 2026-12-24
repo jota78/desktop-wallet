@@ -3667,3 +3667,24 @@ test("a fresh install starts onboarding with Alpine selected", async () => {
   expect(await screen.findByRole("radio", { name: "Alpine" })).toHaveProperty("checked", true);
   expect(testVault.mocks.save).not.toHaveBeenCalled();
 });
+
+test("a name pasted with a tab is saved with a space, and the profile can still be saved after it", async () => {
+  mocks.open.mockReturnValue(new Promise(() => {}));
+  // The vault as it is: what storage.ts refuses is not saved.
+  const save = testVault.mocks.save.getMockImplementation()!;
+  testVault.mocks.save.mockImplementation(async profile => save(parseUserProfile(profile)));
+  render(<App />);
+  await unlockFromChooser("Test profile");
+  fireEvent.click(await screen.findByRole("button", { name: "Open profile menu" }));
+  fireEvent.click(await screen.findByRole("button", { name: "View profile" }));
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: " Ana\tSilva " } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() => expect(testVault.mocks.save).toHaveBeenCalled());
+  // The next save, of something else, is not refused either.
+  fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
+  fireEvent.click(await screen.findByRole("switch", { name: "Hide balances" }));
+  await vi.waitFor(() => expect(testVault.mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ hideBalances: true })));
+  await act(async () => {});
+  expect(document.querySelector(".error-banner")?.textContent).toBeUndefined();
+  expect(testVault.mocks.save.mock.lastCall![0].name).toBe("Ana Silva");
+});

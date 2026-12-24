@@ -9,7 +9,7 @@ import { errorText } from "./network";
 import { pqErrorText } from "./pqKeys";
 import { watchAddress } from "./keys";
 import { useSavedAddress } from "./recipientNames";
-import type { AlertRule, Contact, WalletReference } from "./storage";
+import { localName, type AlertRule, type Contact, type WalletReference } from "./storage";
 import "./wallet-flows.css";
 
 export type SetupStep = "choose" | "create" | "watch" | "import";
@@ -89,16 +89,16 @@ export function WalletActionFlow({ action, onSave, onExit, onWallet, net, theme,
       switch (action.kind) {
         case "setup": {
           if (!name.trim() || mode !== "watch") return;
-          change = { kind: "addWallet", wallet: { id: crypto.randomUUID(), name: name.trim(), createdAt: new Date().toISOString(), kind: "watch", address: watchAddress(net!, destination.address) } };
+          change = { kind: "addWallet", wallet: { id: crypto.randomUUID(), name: localName(name), createdAt: new Date().toISOString(), kind: "watch", address: watchAddress(net!, destination.address) } };
           break;
         }
         case "contact":
           if (!name.trim()) return;
-          change = { kind: "saveContact", contact: { id: action.contact?.id ?? crypto.randomUUID(), name: name.trim(), address: watchAddress(net!, destination.address), note: note.trim(), ...(contactIcon ? { icon: contactIcon } : {}) } };
+          change = { kind: "saveContact", contact: { id: action.contact?.id ?? crypto.randomUUID(), name: localName(name), address: watchAddress(net!, destination.address), note: note.trim(), ...(contactIcon ? { icon: contactIcon } : {}) } };
           break;
         case "renameWallet":
           if (!name.trim()) return;
-          change = { kind: "renameWallet", id: action.wallet.id, name: name.trim() };
+          change = { kind: "renameWallet", id: action.wallet.id, name: localName(name) };
           break;
         case "removeContact": change = { kind: "removeContact", id: action.contact.id }; break;
         case "reset": {

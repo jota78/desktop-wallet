@@ -8,7 +8,7 @@ import Brand from "./Brand";
 import { Avatar, AvatarPicker, avatarName } from "./Avatar";
 import { BackgroundMotionToggle, BackgroundPicker, WalletBackdrop, backgroundName } from "./Background";
 import { Flow } from "./Flow";
-import type { ProfileSummary } from "./storage";
+import { localName, type ProfileSummary } from "./storage";
 import { ConsentDocumentButton } from "./ConsentDocument";
 import { APP_VERSION } from "./appVersion";
 import { visibleNetworkChoices } from "./networks";
@@ -141,7 +141,7 @@ export function ProfileChooser({
           : { password };
         await onRemove(action.profile.id, auth);
       } else {
-        await onRename(action.profile.id, draft.trim(), password);
+        await onRename(action.profile.id, localName(draft), password);
       }
       setAction(null);
     } catch (reason) {
@@ -343,7 +343,7 @@ export function Onboarding({
       const before = lockCount();
       await afterPaint();
       if (lockCount() !== before) throw new Error("The profile locked. Try again.");
-      await onFinish(profileName.trim(), network, avatarId, backgroundId, backgroundMotion, password);
+      await onFinish(localName(profileName), network, avatarId, backgroundId, backgroundMotion, password);
     } catch (reason) {
       setError(pqErrorText(reason, "Could not save the profile."));
       setBusy(false);

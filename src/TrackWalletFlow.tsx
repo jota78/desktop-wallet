@@ -13,7 +13,7 @@ import { watchAddress } from "./keys";
 import { useSavedAddress } from "./recipientNames";
 import { errorText } from "./network";
 import { AlertSettings } from "./NotificationsPage";
-import type { WalletReference } from "./storage";
+import { localName, type WalletReference } from "./storage";
 import "./track-wallet.css";
 
 export function TrackWalletFlow({ net, wallets, onSave, onExit }: { net: Network | null; wallets: readonly WalletReference[]; onSave: (wallet: WalletReference) => Promise<void>; onExit: () => void }) {
@@ -62,7 +62,7 @@ export function TrackWalletFlow({ net, wallets, onSave, onExit }: { net: Network
       {destination.hint}
       {error && <p className="flow-error" role="alert">{error}</p>}
       <div className="flow-actions"><button type="button" className="button button-ghost" onClick={() => setStep(0)}>Back</button><button type="submit" className="button button-primary" disabled={!name.trim() || destination.blocked}>Continue <ArrowRight size={16} /></button></div>
-    </form> : net ? <AlertSettings net={net} labelledBy={`${flowId}-alerts`} onSave={rule => onSave({ id: crypto.randomUUID(), name: name.trim(), kind: "watch", address: watchAddress(net, checked), createdAt: new Date().toISOString(), alerts: rule })} onCancel={onExit} />
+    </form> : net ? <AlertSettings net={net} labelledBy={`${flowId}-alerts`} onSave={rule => onSave({ id: crypto.randomUUID(), name: localName(name), kind: "watch", address: watchAddress(net, checked), createdAt: new Date().toISOString(), alerts: rule })} onCancel={onExit} />
       : <div className="flow-form"><p className="flow-note">Connect to the network first.</p></div>}
   </Flow></div>;
 }

@@ -11,7 +11,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { nextNavItem, scrollItemIntoNav, useNavMore } from "./navScroll";
 import { AssetIllustration, IceLandscape } from "./Illustrations";
-import { emptyProfileIndex, isPinDeclined, networkDisplayLabel } from "./storage";
+import { emptyProfileIndex, isPinDeclined, localName, networkDisplayLabel } from "./storage";
 import type { Contact, ProfileIndex, ProfileSummary, UnlockedProfileData, UserProfile, WalletReference } from "./storage";
 import {
   changeProfilePassword,
@@ -1861,7 +1861,7 @@ function PersonalProfile({ state, onChange, onAppearance, onSwitchProfile }: {
   useEffect(() => setProfileDraft(state.profileName), [state.profileName]);
   function saveProfile(event: FormEvent) {
     event.preventDefault();
-    const name = profileDraft.trim();
+    const name = localName(profileDraft);
     if (!name || name.length > 80) return;
     onChange(current => ({ ...current, profileName: name }));
   }
