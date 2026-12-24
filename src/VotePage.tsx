@@ -93,7 +93,7 @@ function VoteFlow(props: VotePageProps & {
   // Keep the draft identities and shares fixed. Only a fresh match for both
   // the name and the address can confirm a selected validator.
   async function refresh() {
-    const latest = await props.operations.votingValidators();
+    const latest = await props.operations.votingValidators(names);
     const byName = new Map(latest.map(item => [item.name, item]));
     const verified = new Set<string>();
     const updated = validators.map(item => {
@@ -122,7 +122,10 @@ function VoteFlow(props: VotePageProps & {
       if (signal.aborted) return false;
       setChecked(updated);
       setUnverified(missing);
-      return !missing.length && !updated.some(item => names.includes(item.name) && voteBlocked(item));
+      // A validator jailed since the review was shown stops the signature once, so that the review can say it first.
+      const said = new Set(validators.filter(item => item.jailedUntilRound !== undefined).map(item => item.name));
+      return !missing.length && !updated.some(item => names.includes(item.name) &&
+        (voteBlocked(item) || (item.jailedUntilRound !== undefined && !said.has(item.name))));
     } catch {
       if (!signal.aborted) setUnverified(names);
       return false;

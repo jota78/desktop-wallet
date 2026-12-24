@@ -67,7 +67,7 @@ export function testOperationScreen(details: Record<string, unknown>, chain: key
         identity: vi.fn(),
         accountNonces: vi.fn(async () => ({ nonce: 1n, mempoolNonce: 1n })),
         votingOptions: vi.fn(),
-        votingValidators: vi.fn(async (): Promise<VoteCandidate[]> => []),
+        votingValidators: vi.fn(async (_chosen?: readonly string[]): Promise<VoteCandidate[]> => []),
         session: (onSent: () => void, onVoteRefusal?: VoteRefusal) => new TransferSession({
           platform: onVoteRefusal ? votePlatform(platform, onVoteRefusal) : platform, pin, profileId: "profile", wallet: { address: FUNDED_ADDRESS },
           keyHandle: () => 2, addressCheck: () => null, reader: null, onSent,

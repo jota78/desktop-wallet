@@ -125,7 +125,7 @@ export function walletOperations(net: Network, setting: NetworkSetting, profileI
       ]);
       return { identity, rules, validators };
     }),
-    votingValidators: () => read(readVotingValidators),
+    votingValidators: (chosen?: readonly string[]) => read(current => readVotingValidators(current, chosen)),
     assetBalances: () => read(current => current.assetBalances(wallet.address)),
     /** The account's ROOT balance, read fresh. */
     balance: () => read(current => current.account(wallet.address)).then(state => state.balance),

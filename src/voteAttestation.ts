@@ -13,6 +13,14 @@ export function voteUnavailableMessage(names: readonly string[]): string {
   return `The relay would reject this vote for ${names.join(", ")}. Remove ${target} or try again later.`;
 }
 
+/** The network takes a vote for a jailed validator, so this is said before signing and stops nothing. */
+export function jailedVoteMessage(candidates: readonly VoteCandidate[]): string {
+  const jailed = candidates.flatMap(({ name, jailedUntilRound: round }) => round === undefined ? [] : [`${name} is jailed until round ${round.toLocaleString("en")}.`]);
+  if (!jailed.length) return "";
+  const [it, them] = jailed.length === 1 ? ["it", "it"] : ["they", "them"];
+  return `${jailed.join(" ")} Until then ${it} cannot be elected to a seat. The network still takes a vote for ${them}.`;
+}
+
 export type VoteRefusal = (validator: unknown) => Promise<string>;
 
 /** Supply the vote's context before the shared session turns an error into text.

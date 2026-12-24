@@ -6,7 +6,7 @@ import { nativeTicker } from "./shared/wallet-ops/ticker";
 import type { Review } from "./shared/wallet-ops/transferSession";
 import { ValidatorBadge } from "./ValidatorBadge";
 import type { VoteCandidate } from "./validatorReads";
-import { voteUnavailableMessage } from "./voteAttestation";
+import { jailedVoteMessage, voteUnavailableMessage } from "./voteAttestation";
 import { safeText } from "./walletData";
 import { formatShare } from "./WalletPages";
 import { VoteRing, voteSlices } from "./WalletVoteSplit";
@@ -52,16 +52,17 @@ export function VoteReview({ review, validators, replacesVote, flagged, remove, 
   const [highlight, setHighlight] = useState<string | null>(null);
   const listId = useId();
   const warnings = useRef<HTMLDivElement>(null);
-  const needsCheck = refreshFailed || flagged.length > 0;
-  useEffect(() => {
-    // The final check can stop signing while the expanded review is scrolled down.
-    if (needsCheck && !refusal) warnings.current?.scrollIntoView?.({ block: "center" });
-  }, [needsCheck, refusal]);
   const { preview, shown } = review;
   // The vote operation has already checked these entries against the selection.
   // Keep the native draft order and exact shares, even when the picker was sorted differently.
   const { entries } = preview.operation as { entries: readonly VoteEntry[] };
   const byName = new Map(validators.map(item => [item.name, item]));
+  const jailed = jailedVoteMessage(entries.flatMap(entry => byName.get(entry.validator) ?? []).map(item => ({ ...item, name: safeText(item.name) })));
+  const needsCheck = refreshFailed || flagged.length > 0 || jailed !== "";
+  useEffect(() => {
+    // The final check can stop signing while the expanded review is scrolled down.
+    if (needsCheck && !refusal) warnings.current?.scrollIntoView?.({ block: "center" });
+  }, [needsCheck, refusal]);
   const slices = voteSlices(entries);
   const shares = entries.map(entry => entry.basisPoints);
   const low = Math.min(...shares);
@@ -96,6 +97,7 @@ export function VoteReview({ review, validators, replacesVote, flagged, remove, 
         <button type="button" className="button button-secondary" onClick={checkAgain}>Check again</button>
       </div>}
       <VoteAlert validators={validators} flagged={flagged} remove={remove} refusal={refusal} />
+      {jailed && <div className="vote-alert" role="status"><span>{jailed}</span></div>}
     </div>}
     <div id={listId} hidden={!expanded} className="vote-breakdown" role="region" aria-label="Validator shares and addresses"
       tabIndex={0} onMouseLeave={() => setHighlight(null)}>

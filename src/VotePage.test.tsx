@@ -59,6 +59,47 @@ test.each([true, false])("review refreshes the relay vote verdict to %s without 
   expect(command.mock.calls.map(call => call[0])).not.toContain("id_draft_sign");
 });
 
+const jailedNote = "alder is jailed until round 1,210. Until then it cannot be elected to a seat. The network still takes a vote for it.";
+
+test("the review names a jailed validator and still lets the vote be signed, and the list marks it afterwards", async () => {
+  const flow = testOperationScreen({ kind: "vote", operation: { entries } });
+  const { operations } = flow.props;
+  operations.votingOptions.mockResolvedValue(options);
+  operations.votingValidators.mockResolvedValue([{ ...options.validators[0], voteOffline: false, jailedUntilRound: 1210 }, options.validators[1]]);
+  const sign = await reviewPicks(flow);
+  const review = within(screen.getByLabelText("What you sign"));
+  expect(review.getByRole("status").textContent).toBe(jailedNote);
+  expect(review.queryByRole("alert")).toBeNull();
+  expect(operations.votingValidators).toHaveBeenCalledWith(["alder", "balsam"]);
+  expect(sign.disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+  const choice = await screen.findByRole<HTMLInputElement>("checkbox", { name: /^alder/ });
+  expect(choice.getAttribute("aria-label")).toContain("Jailed");
+  expect(choice.checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Details for alder" }));
+  expect(within(await screen.findByRole("dialog")).getByText(jailedNote)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Sign and send" })));
+  expect(flow.command.mock.calls.filter(([name]) => name === "id_draft_sign")).toHaveLength(1);
+});
+
+test("a validator jailed after the review was shown stops the signature once, with the note", async () => {
+  const flow = testOperationScreen({ kind: "vote", operation: { entries } });
+  const { operations } = flow.props;
+  operations.votingOptions.mockResolvedValue(options);
+  operations.votingValidators.mockResolvedValueOnce(options.validators).mockResolvedValue([{ ...options.validators[0], jailedUntilRound: 1210 }, options.validators[1]]);
+  const sign = await reviewPicks(flow);
+  const review = within(screen.getByLabelText("What you sign"));
+  expect(review.queryByText(jailedNote)).toBeNull();
+  await act(async () => fireEvent.click(sign));
+  expect(review.getByText(jailedNote)).toBeTruthy();
+  expect(sign.disabled).toBe(false);
+  expect(flow.command.mock.calls.map(([name]) => name)).not.toContain("id_draft_sign");
+  await act(async () => fireEvent.click(sign));
+  expect(flow.command.mock.calls.filter(([name]) => name === "id_draft_sign")).toHaveLength(1);
+});
+
 test("validator details explain an explicit relay refusal without claiming a missing attestation", async () => {
   const { props } = testOperationScreen({});
   props.operations.votingOptions.mockResolvedValue({

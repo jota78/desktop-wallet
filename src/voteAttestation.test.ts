@@ -3,7 +3,7 @@ import { ChainError, HeartwoodReader } from "./shared/wallet-ops/heartwood";
 import { errorText } from "./network";
 import { RECORDED, RELAY_BASE, replay, type Call } from "./test/heartwoodReplay";
 import { readVotingValidators } from "./validatorReads";
-import { refusedVote, voteBlocked } from "./voteAttestation";
+import { jailedVoteMessage, refusedVote, voteBlocked } from "./voteAttestation";
 
 const roster = [
   { name: "alder", address: RECORDED.validators.validators[0].address },
@@ -105,6 +105,58 @@ test("only validators without a boolean verdict use the seat fallback across pag
   expect(candidates.map(voteBlocked)).toEqual([false, true, true, true]);
   expect(calls.filter(call => call.route === "/finality/validator").map(call => call.body.validator_identifier))
     .toEqual([{ address: "birch" }, { address: "cedar" }]);
+});
+
+const seat = (jailed: unknown = null) => ({ enforced: true, eligible: jailed === null, seated: true, seated_rank: 1, jailed, pending_change: null });
+const seatCalls = (calls: Call[]) => calls.filter(call => call.route === "/finality/validator").map(call => (call.body.validator_identifier as { address: string }).address);
+
+test("the seat data of the chosen validators alone is read, and says who is jailed", async () => {
+  const listed = Array.from({ length: 70 }, (_, index) => ({ ...attested(nameAt(index)), vote_offline: index === 2 }));
+  const chosen = listed.slice(0, 60).map(item => item.name);
+  const { post, calls } = replay({
+    "/validator/list": { validators: listed },
+    "/finality/validator": ({ body }: Call) => {
+      const { address } = body.validator_identifier as { address: string };
+      return seat([nameAt(1), nameAt(59), nameAt(65)].includes(address) ? { until_round: 210, withheld_until_round: 131, evidence_height: 132 } : null);
+    },
+  });
+  let running = 0;
+  let most = 0;
+  const counted: typeof post = async (...call) => {
+    most = Math.max(most, running += 1);
+    try { return await post(...call); } finally { running -= 1; }
+  };
+  const candidates = await readVotingValidators(readerFor(counted), [...chosen, "unlisted"]);
+  expect(candidates).toHaveLength(70);
+  expect(candidates.filter(item => item.jailedUntilRound !== undefined)).toEqual([nameAt(1), nameAt(59)].map(name => ({ name, address: name, voteOffline: false, jailedUntilRound: 210 })));
+  expect(seatCalls(calls)).toEqual(chosen);
+  expect(most).toBe(4);
+  expect(candidates.filter(voteBlocked).map(item => item.name)).toEqual([nameAt(2)]);
+});
+
+test("a chosen validator without an attestation is asked for once, for its seat and its jail", async () => {
+  const { post, calls } = replay({
+    "/validator/list": { validators: [{ ...attested("alder"), attestation: null }, { ...attested("birch"), attestation: null }, attested("cedar")] },
+    "/finality/validator": seat({ until_round: 210, withheld_until_round: 131, evidence_height: 132 }),
+  });
+  const candidates = await readVotingValidators(readerFor(post), ["alder", "cedar"]);
+  expect(seatCalls(calls)).toEqual(["alder", "birch", "cedar"]);
+  expect(candidates.map(voteBlocked)).toEqual([true, true, false]);
+  expect(candidates.map(item => item.jailedUntilRound)).toEqual([210, 210, 210]);
+});
+
+test.each([{ enforced: false }, new Error("Unavailable"), { enforced: true, seated: true, eligible: false, jailed: "yes" }])("a relay that does not say who is jailed is asked four times and leaves it unsaid", async answer => {
+  const listed = Array.from({ length: 20 }, (_, index) => ({ ...attested(nameAt(index)), vote_offline: false }));
+  const { post, calls } = replay({ "/validator/list": { validators: listed }, "/finality/validator": answer });
+  const candidates = await readVotingValidators(readerFor(post), listed.map(item => item.name));
+  expect(seatCalls(calls)).toHaveLength(4);
+  expect(jailedVoteMessage(candidates)).toBe("");
+});
+
+test("the note about jailed validators names each with its round", () => {
+  const candidates = [{ ...roster[0], jailedUntilRound: 0 }, { ...roster[1] }, { name: "cedar", address: "third", jailedUntilRound: 12_000 }];
+  expect(jailedVoteMessage(candidates)).toBe("alder is jailed until round 0. cedar is jailed until round 12,000. Until then they cannot be elected to a seat. The network still takes a vote for them.");
+  expect(jailedVoteMessage(roster)).toBe("");
 });
 
 const stopped = async (post: ReturnType<typeof replay>["post"]) => {

@@ -7,7 +7,7 @@ import type { Network, ValidatorInfo, ValidatorStatus } from "./chainTypes";
 import { heartwoodOf } from "./heartwoodNetwork";
 import { InfoDialog } from "./InfoDialog";
 import type { VoteCandidate } from "./validatorReads";
-import { voteUnavailableMessage } from "./voteAttestation";
+import { jailedVoteMessage, voteUnavailableMessage } from "./voteAttestation";
 import type { VoteEntry } from "./shared/wallet-ops/pqOperations";
 import { nativeTicker } from "./shared/wallet-ops/ticker";
 import { formatAmount, safeText, STATUS_WORDS, uptime } from "./walletData";
@@ -22,6 +22,9 @@ function voteNotice(candidate: Candidate) {
   }
   if (candidate.voteOffline === undefined && candidate.noAttestation) {
     return { label: "No attestation", accessibleLabel: "No recent attestation", description: "No recent attestation. The network may refuse a vote for this validator." };
+  }
+  if (candidate.jailedUntilRound !== undefined) {
+    return { label: "Jailed", accessibleLabel: "Jailed", description: jailedVoteMessage([{ ...candidate, name: safeText(candidate.name) }]) };
   }
   return null;
 }
@@ -130,7 +133,7 @@ export function ValidatorTable({ directory, seating, net, candidates, current, c
     return (candidates ?? directory).map((candidate: Candidate) => {
       const { name, address } = candidate;
       const info = lookup.get(name);
-      return { name, address, voteOffline: candidate.voteOffline, noAttestation: candidate.noAttestation, info: info?.address === address ? info : undefined };
+      return { name, address, voteOffline: candidate.voteOffline, noAttestation: candidate.noAttestation, jailedUntilRound: candidate.jailedUntilRound, info: info?.address === address ? info : undefined };
     });
   }, [directory, candidates]);
   const selected = useMemo(() => new Set(choice?.names), [choice?.names]);

@@ -179,7 +179,11 @@ export async function readVotingIdentity(reader: HeartwoodReader, address: strin
   return { vote, canVote: accountAllowsVoting(details, address) };
 }
 
-export type VoteCandidate = { name: string; address: string; voteOffline?: boolean; noAttestation?: boolean };
+export type VoteCandidate = {
+  name: string; address: string; voteOffline?: boolean; noAttestation?: boolean;
+  /** The first round in which it can be elected again. Read for the chosen validators only: the network takes a vote for a jailed one. */
+  jailedUntilRound?: number;
+};
 
 /** The page size of the voting list read: the relay's largest. */
 const VOTING_PAGE = 100;
@@ -199,11 +203,15 @@ function endlessList(why: string, details: Json = {}): never {
  *
  * Use the receiving relay's verdict for each validator (api.md 4.14). Its pool can count activity outside
  * the displayed attestation window. Only fall back to seat and attestation data without a boolean verdict.
+ *
+ * The list does not say who is jailed, so the seat data of the `chosen` validators is read as well. A relay
+ * without that answer leaves it unsaid.
  */
-export async function readVotingValidators(reader: HeartwoodReader): Promise<VoteCandidate[]> {
+export async function readVotingValidators(reader: HeartwoodReader, chosen: readonly string[] = []): Promise<VoteCandidate[]> {
   const candidates: VoteCandidate[] = [];
   const checkSeat: VoteCandidate[] = [];
   const seen = new Set<string>();
+  const picked = new Set(chosen);
   let offset = 0;
   for (;;) {
     const page = await ask(reader, "relay", "/validator/list", { status: ["active"], offset, limit: VOTING_PAGE });
@@ -221,6 +229,7 @@ export async function readVotingValidators(reader: HeartwoodReader): Promise<Vot
       if (!/^[a-z]{1,20}$/.test(name)) bad("validator name");
       const candidate: VoteCandidate = { name, address: address(item["address"], "validator address") };
       candidates.push(candidate);
+      if (picked.has(name)) checkSeat.push(candidate);
       const offline = item["vote_offline"];
       if (typeof offline === "boolean") {
         candidate.voteOffline = offline;
@@ -232,7 +241,7 @@ export async function readVotingValidators(reader: HeartwoodReader): Promise<Vot
       if (typeof attested === "number" && Number.isSafeInteger(attested) && attested >= 0 &&
           (typeof round !== "number" || attested === round || attested === round - 1)) continue;
       candidate.noAttestation = ranking["seated"] === true;
-      checkSeat.push(candidate);
+      if (!picked.has(name)) checkSeat.push(candidate);
     }
     if (page["next_offset"] == null) break;
     const next = count(page["next_offset"], "next_offset");
@@ -241,7 +250,7 @@ export async function readVotingValidators(reader: HeartwoodReader): Promise<Vot
     offset = next;
   }
 
-  // Check only missing attestations, independent of the wallet's choices. Bound
+  // Check only the chosen validators and, independent of the wallet's choices, missing attestations. Bound
   // concurrent reads and keep the ranking fallback on relays without seat data.
   for (let start = 0; start < checkSeat.length; start += 4) {
     const batch = checkSeat.slice(start, start + 4);
@@ -250,7 +259,9 @@ export async function readVotingValidators(reader: HeartwoodReader): Promise<Vot
         .then(readSeat).catch(() => null)));
     if (seats.every(seat => !seat)) break;
     seats.forEach((seat, index) => {
-      if (seat) batch[index].noAttestation = seat.seated || seat.change === "entering";
+      if (!seat) return;
+      if (batch[index].noAttestation !== undefined) batch[index].noAttestation = seat.seated || seat.change === "entering";
+      if (seat.jailedUntilRound !== null) batch[index].jailedUntilRound = seat.jailedUntilRound;
     });
   }
   return candidates;
