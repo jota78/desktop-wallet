@@ -7,6 +7,7 @@ import { ask, slotTime } from './chainReads';
 import type { AssetRelease } from './chainReads';
 import { lookAlikeWarning, valueText } from './shared/wallet-ops/assetText';
 import { exactAmount } from './shared/wallet-ops/pqOperations';
+import { countsAsSent } from './heartwood';
 import { transactionFinality, type HeartwoodReader } from './shared/wallet-ops/heartwood';
 import { formatCalendarDate, parseTimestamp, readCalendarMode, type CalendarMode } from './calendar';
 import { paidBlockHeights, readPayoutSources, type PayoutSource } from './blockPayout';
@@ -173,7 +174,7 @@ export function describeTransaction(item: unknown, viewer: string, release?: Pic
   const mineIn = credited.filter(op => op.address === viewer);
   const sum = (entries: readonly Op[], sign = 1n) => entries.reduce((total, op) => total + (op.amount ?? 0n) * sign, 0n);
   let headline = typeLabel(type, body['kind']);
-  let direction: ActivityRow['direction'] = mine ? 'sent' : mineIn.length > 0 ? 'received' : 'other';
+  let direction: ActivityRow['direction'] = mine && countsAsSent(type, mineIn.length > 0) ? 'sent' : mineIn.length > 0 ? 'received' : 'other';
   let assetId: string | undefined;
   const recordAssetId = (value: unknown) => {
     const text = asText(value);

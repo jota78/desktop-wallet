@@ -650,6 +650,15 @@ function readBlockCredit(found: Json, transaction: Json, block: { height: number
   };
 }
 
+/** The operations that pay out a lock. */
+const PAYS_OUT_A_LOCK: ReadonlySet<string> = new Set(["TIME_LOCK_CLAIM", "HTLC_CLAIM", "HTLC_REFUND"]);
+
+/**
+ * Whether the sender of a transaction reads it as sent. One that pays a lock out to him (`credited`) brings him the
+ * money, although he signed it: it is received, as the lock was when it was opened for him.
+ */
+export const countsAsSent = (type: string, credited: boolean): boolean => !(credited && PAYS_OUT_A_LOCK.has(type));
+
 function readTransaction(found: Json, transaction: Json, block: { height: number; hash: string }, address: string): HistoryEntry {
   const id = hash(rec(transaction["transaction_identifier"], "transaction_identifier")["hash"], "hash");
   const meta = rec(transaction["metadata"], "metadata");
@@ -690,7 +699,7 @@ function readTransaction(found: Json, transaction: Json, block: { height: number
     }
   }
   const received = operations.some(operation => isRecord(operation["account"]) && operation["account"]["address"] === address && operation["type"] !== "FEE" && isRecord(operation["amount"]) && typeof operation["amount"]["value"] === "string" && !operation["amount"]["value"].startsWith("-") && operation["amount"]["value"] !== "0");
-  const direction: HistoryEntry["direction"] = sender === address
+  const direction: HistoryEntry["direction"] = sender === address && countsAsSent(typeName, received)
     ? (payments.length > 0 && payments.every(payment => payment.address === address) ? "to-self" : "sent")
     : received ? "received" : "other";
   return {
