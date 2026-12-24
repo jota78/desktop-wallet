@@ -350,8 +350,21 @@ export function describeTransaction(item: unknown, viewer: string, release?: Pic
       break;
     }
     case 'VALIDATOR_REGISTER': headline = `Validator registered${typeof body['name'] === 'string' && body['name'] ? ` · ${asText(body['name'])}` : ''}`; break;
-    case 'VALIDATOR_UPDATE': headline = 'Validator key changed'; break;
-    case 'SHARE_DECLARE': headline = 'Reward share declared'; break;
+    case 'VALIDATOR_UPDATE': {
+      // operations.md 7.9: role 2 is the key that signs blocks, role 3 the key that names the node.
+      const key = body['role'] === 2 ? 'consensus key' : body['role'] === 3 ? 'node key' : 'key';
+      headline = `Validator ${key} changed`;
+      if (typeof body['key_id'] === 'string') line('New key id', body['key_id'], true);
+      break;
+    }
+    case 'SHARE_DECLARE': {
+      const share = body['share_basis_points'];
+      const days = body['interval_days'];
+      headline = `Reward share declared${typeof share === 'number' ? ` · ${share / 100}%` : ''}`;
+      if (typeof days === 'number') line('Paid every', days === 1 ? 'day' : `${days} days`);
+      if (typeof body['payout'] === 'string') account('Paid from', asText(body['payout']));
+      break;
+    }
     default: break;
   }
   if (!mine && sender) { if (!lines.some(entry => entry.label === 'From')) account('From', sender); }

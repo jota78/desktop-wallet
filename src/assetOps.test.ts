@@ -615,3 +615,22 @@ test("asset creation keeps supply and distribution in base units when the precis
   expect(amounts(undefined, issued)[0]).toBe("0.01 GLD");
   expect(amounts(19, issued)[0]).toBe("1 base units");
 });
+
+test("a reward share in the history shows its terms, and a changed validator key says which one", () => {
+  const share = (body: unknown) => describeTransaction(item("SHARE_DECLARE", body), OWN)!;
+  const full = share({ share_basis_points: 2550, interval_days: 7, payout: FIRST });
+  expect(full.headline).toBe("Reward share declared · 25.5%");
+  expect(full.lines).toEqual([
+    { label: "Paid every", value: "7 days", mono: false },
+    { label: "Paid from", address: FIRST, value: FIRST, mono: true },
+  ]);
+  expect(share({ share_basis_points: 0, interval_days: 1, payout: OWN }).headline).toBe("Reward share declared · 0%");
+  expect(share({ share_basis_points: 10_000, interval_days: 1, payout: OWN }).lines[0]!.value).toBe("day");
+  // An answer without the terms says no more than before.
+  expect(share({})).toMatchObject({ headline: "Reward share declared", lines: [] });
+  const key = (role: unknown) => describeTransaction(item("VALIDATOR_UPDATE", { role, key_id: "8e".repeat(32) }), OWN)!;
+  expect(key(2).headline).toBe("Validator consensus key changed");
+  expect(key(3).headline).toBe("Validator node key changed");
+  expect(key(undefined).headline).toBe("Validator key changed");
+  expect(key(2).lines).toEqual([{ label: "New key id", value: "8e".repeat(32), mono: true }]);
+});
