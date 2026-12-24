@@ -3667,3 +3667,40 @@ test("a fresh install starts onboarding with Alpine selected", async () => {
   expect(await screen.findByRole("radio", { name: "Alpine" })).toHaveProperty("checked", true);
   expect(testVault.mocks.save).not.toHaveBeenCalled();
 });
+
+test.each([
+  ["refused by the lock", "The password of Test profile was not changed.", TEST_PASSWORD],
+  ["already done", "The password of Test profile was changed. Use the new one.", "rotated-profile-pass-1"],
+])("a lock while the profile password is changed says how the change ended: %s", async (_name, told, password) => {
+  mocks.open.mockReturnValue(new Promise(() => {}));
+  render(<App />);
+  const begin = async () => {
+    await unlockFromChooser("Test profile");
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Security" })).getByRole("button", { name: "Change profile password" }));
+    fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: TEST_PASSWORD } });
+    fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: "rotated-profile-pass-1" } });
+    fireEvent.change(screen.getByLabelText(/^Confirm new password/), { target: { value: "rotated-profile-pass-1" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    await vi.waitFor(() => expect(testVault.mocks.changePassword).toHaveBeenCalled());
+  };
+  const change = testVault.mocks.changePassword.getMockImplementation()!;
+  let finish!: () => void;
+  testVault.mocks.changePassword.mockImplementationOnce(async (...args) => {
+    if (password !== TEST_PASSWORD) await change(...args);
+    await new Promise<void>(resolve => { finish = resolve; });
+    if (password === TEST_PASSWORD) await change(...args);
+  });
+  await begin();
+  fireEvent(window, new Event("pagehide"));
+  await screen.findByText("Profile locked.");
+  finish();
+  expect(await screen.findByText(`Profile locked. ${told}`)).toBeTruthy();
+  // The password it names is the one that opens the profile, and nothing is said again after the next lock.
+  fireEvent.change(screen.getByLabelText(/password/i, { selector: "input" }), { target: { value: password } });
+  fireEvent.click(screen.getByRole("button", { name: /^Unlock/ }));
+  await screen.findByRole("button", { name: "Settings" });
+  fireEvent(window, new Event("pagehide"));
+  await screen.findByText("Profile locked.");
+});

@@ -1023,6 +1023,23 @@ export default function App() {
     }
   }
 
+  /** Changes the profile's password. A lock closes the page of the change, so how it ended is then said on the unlock screen. */
+  async function changePassword(oldPassword: string, newPassword: string) {
+    const profile = latestUnlocked.current?.profile;
+    if (!profile) throw new Error("This profile is locked.");
+    const epoch = sessionEpoch.current;
+    let told = `The password of ${profile.name} was not changed.`;
+    try {
+      await changeProfilePassword(profile.id, oldPassword, newPassword);
+      told = `The password of ${profile.name} was changed. Use the new one.`;
+    } finally {
+      if (sessionEpoch.current !== epoch) {
+        if (latestUnlocked.current) setToast(told);
+        else setLockNotice(notice => `${notice} ${told}`.trim());
+      }
+    }
+  }
+
   async function switchProfile() {
     if (deletingNow.current) return;
     setCreationNotice("");
@@ -1369,7 +1386,7 @@ export default function App() {
         {storageError && <div className="error-banner"><ShieldCheck size={18} />{storageError}</div>}
         {action?.kind === "network" ? <NetworkFlow key={`${devMode}:${action.choice}`} devMode={devMode} initialChoice={action.choice} current={activeProfile.network} currentName={chainName} pinned={activeProfile.network.nethash !== undefined || activeProfile.network.chainId !== undefined} onSwitch={switchNetwork} onExit={() => setAction(null)} />
           : action?.kind === "appearance" ? <AppearanceFlow name={state.profileName} avatarId={state.avatarId} backgroundId={activeProfile.backgroundId} backgroundMotion={activeProfile.backgroundMotion} onSave={saveAppearance} onPreview={setBackgroundPreview} onExit={() => { setBackgroundPreview(null); setAction(null); }} />
-          : action?.kind === "changePassword" ? <ChangePasswordFlow profileName={state.profileName} onChangePassword={(oldPw, newPw) => changeProfilePassword(activeProfile.id, oldPw, newPw)} onExit={() => setAction(null)} />
+          : action?.kind === "changePassword" ? <ChangePasswordFlow profileName={state.profileName} onChangePassword={changePassword} onExit={() => setAction(null)} />
           : action?.kind === "exportData" ? <ExportMetadataFlow profileName={state.profileName} onVerify={password => verifyProfilePassword(activeProfile.id, password)} onExport={() => { downloadProfileMetadata(activeProfile); closeLocalData(); }} onExit={closeLocalData} />
           : action?.kind === "showPhrase" ? <ShowPhraseFlow key={`showPhrase-${action.wallet.id}`} profileId={activeProfile.id} wallet={action.wallet} onExit={() => setAction(null)} />
           : action?.kind === "track" ? <TrackWalletFlow net={net} wallets={state.profiles} onSave={async wallet => {
