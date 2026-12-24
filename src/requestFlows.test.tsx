@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { unlockText } from "./activityDetail";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { BurnAsset, CreateAsset, ExitAsset, ManageAsset, MyAssets } from "./AssetTools";
@@ -649,6 +650,65 @@ test("a time lock that is not open yet is refused before it is reviewed, and one
   fireEvent.click(await screen.findByLabelText(`Claim 5 GOLD from lock ${LOCK.slice(0, 8)}`));
   fireEvent.click(screen.getByRole("button", { name: "Claim the chosen locks" }));
   expect((await screen.findByRole("button", { name: "Review transaction" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("a time lock sent to the wallet says when it opens, on the list and in its claim, as one the wallet made does", async () => {
+  const slots: Record<string, number> = { ["1".repeat(64)]: 1_000, ["2".repeat(64)]: 2_000, ["3".repeat(64)]: 3_000 };
+  const [first, second, made] = Object.keys(slots);
+  const locks = [wireLock({ lock_id: first }), wireLock({ lock_id: second, amount: "700" }), wireLock({ lock_id: made, role: "sender", sender: FUNDED_ADDRESS, recipient: "tice1friend" }),
+    wireLock({ lock_id: "4".repeat(64), claimable_now: true }), wireLock({ lock_id: "5".repeat(64), kind: "htlc" })];
+  const reader = lockReader(locks);
+  const base = reader.post;
+  const asked: string[] = [];
+  let running = 0, most = 0, refuse = true;
+  reader.post = async (node, route, body) => {
+    if (route !== "/lock") return base(node, route, body);
+    const id = String(body["lock_id"]);
+    asked.push(id); running += 1; most = Math.max(most, running);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    running -= 1;
+    // The relay refuses the second lock once (more reads at once than it allows).
+    if (id === second && refuse) { refuse = false; throw new Error("unavailable"); }
+    return { lock: { lock_id: id, kind: "time-lock", state: "open", unlock_slot: slots[id], unlock_time: slots[id]! * 8 } };
+  };
+  const flow = account({});
+  vi.spyOn(flow.props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query(reader as never)) as never);
+  const view = render(<LocksPage {...flow.props} height={40n} />);
+  const opens = (slot: number) => `Opens ${unlockText(slot, { epochUnix: 1_700_000_000, blockTime: 8 })}`;
+  expect(await screen.findByText(opens(1_000))).toBeTruthy();
+  // The next block tries what failed again, and asks for nothing it knows.
+  view.rerender(<LocksPage {...flow.props} height={41n} />);
+  expect(await screen.findByText(opens(2_000))).toBeTruthy();
+  expect(await screen.findByText(opens(3_000))).toBeTruthy();
+  view.rerender(<LocksPage {...flow.props} height={42n} />);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  expect(asked).toEqual([first, second, second, made]);
+  expect(most).toBe(1);
+  fireEvent.click(screen.getByLabelText(`Claim 7 GOLD from lock ${second!.slice(0, 8)}`));
+  fireEvent.click(screen.getByRole("button", { name: "Claim the chosen locks" }));
+  expect((await screen.findByLabelText("Locks to claim")).textContent).toContain(opens(2_000));
+  fireEvent.click(screen.getByRole("button", { name: /Back|Cancel/ }));
+  expect(await screen.findByText(opens(3_000))).toBeTruthy();
+  expect(asked).toHaveLength(4);
+});
+
+test("the opening times of 40 locks the wallet made are read one after the other", async () => {
+  const ids = Array.from({ length: 40 }, (_, index) => index.toString(16).padStart(2, "0").repeat(32));
+  const reader = lockReader(ids.map(lock_id => wireLock({ lock_id, role: "sender", sender: FUNDED_ADDRESS, recipient: "tice1friend" })));
+  const base = reader.post;
+  let running = 0, most = 0;
+  reader.post = async (node, route, body) => {
+    if (route !== "/lock") return base(node, route, body);
+    running += 1; most = Math.max(most, running);
+    await Promise.resolve();
+    running -= 1;
+    return { lock: { lock_id: String(body["lock_id"]), kind: "time-lock", state: "open", unlock_slot: 1_000, unlock_time: 8_000 } };
+  };
+  const flow = account({});
+  vi.spyOn(flow.props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query(reader as never)) as never);
+  render(<LocksPage {...flow.props} height={40n} />);
+  await waitFor(() => expect(screen.getAllByText(/^Opens 2023/)).toHaveLength(40));
+  expect(most).toBe(1);
 });
 
 test("locks beyond the first 300 are reached with Show more, and the screen says how many are shown of how many", async () => {
