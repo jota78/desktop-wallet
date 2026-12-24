@@ -4,8 +4,10 @@
 
 import { useEffect, useState } from "react";
 import { shareDeclareRequest, validatorUpdateRequest, type ValidatorSlot } from "./assetOps";
+import type { AssetRelease } from "./chainReads";
 import { useKeyChoice } from "./keyChoice";
 import { Confirm, Field, Memo, Note, RequestFlow, useRelease, type DataProps } from "./requestKit";
+import { exactAmount } from "./shared/wallet-ops/pqOperations";
 import { estimatedActivationMs, payoutVoteSentence, readPayoutVote, shareDeclareMeaning, type PayoutVote } from "./shareDeclareText";
 
 /**
@@ -44,13 +46,22 @@ export function ValidatorUpdateFlow(props: DataProps) {
   </RequestFlow>;
 }
 
+/** What a declaration costs, from the network's own fee schedule; null while it is read and when nothing is added. */
+function shareCost(release: AssetRelease | null, error: string, ticker: string): string | null {
+  if (!release && !error) return null;
+  const surcharge = release?.shareDeclareSurcharge ?? null;
+  if (surcharge === null) return "The cost of a declaration could not be read. You will see the full fee before you sign.";
+  return surcharge === 0n ? null : `Each declaration costs ${exactAmount(surcharge, 18)} ${ticker} plus the network fee.`;
+}
+
 export function ShareDeclareFlow(props: DataProps) {
   const self = props.operations.wallet();
   const [share, setShare] = useState("");
   const [days, setDays] = useState(7);
   const [payout, setPayout] = useState(self.address);
   const [memo, setMemo] = useState("");
-  const { release } = useRelease(props.operations);
+  const { release, error } = useRelease(props.operations);
+  const cost = shareCost(release, error, props.operations.ticker);
   // Whether the account typed under "Paid from address" currently votes for this validator: a non-blocking warning, read for the address typed.
   const typed = payout.trim();
   const payoutValid = typed !== "" && props.operations.addressCheck(typed) === null;
@@ -86,6 +97,7 @@ export function ShareDeclareFlow(props: DataProps) {
     }}>
     <Note>A validator may pay a share of what it earns to the accounts that vote for it. Choose the share, how often it is paid and the address it is paid from.</Note>
     <Note>Declaring only records the terms. They take effect at an interval start at least 24 hours after the transaction is in a block, and you must send the voters' payments yourself, from the address you choose, which must hold the funds.</Note>
+    {cost && <Note>{cost}</Note>}
     <Field label="Share for voters (percent)" value={share} onChange={setShare} maxLength={6} inputMode="decimal" placeholder="0" />
     <label className="field"><span>Paid every</span>
       <select value={days} onChange={event => setDays(Number(event.target.value))}>

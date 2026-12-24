@@ -1321,3 +1321,21 @@ test("changing the document of an asset to the one it has is stopped on the Deta
   await screen.findByRole("button", { name: "Sign and send" });
   expect(command).toHaveBeenCalledWith("id_draft_asset_metadata_update", expect.objectContaining({ asset: id }));
 });
+
+test.each([
+  [{ "dynamicFees.minFee": "31250000000000", "dynamicFees.addonBytes": { shareDeclare: 800_000 } }, "Each declaration costs 25 ROOT plus the network fee."],
+  [{ "dynamicFees.minFee": "31250000000000", "dynamicFees.addonBytes": {} }, null],
+  [{}, "The cost of a declaration could not be read. You will see the full fee before you sign."],
+])("the reward share says what a declaration costs before it is filled in, from the network's own schedule: %j", async (milestone, told) => {
+  const post = async (_base: string, route: string) => { if (route === "/network/configuration") return { epoch_unix: 1_767_225_600, milestone, seedbed: {} }; throw new Error(route); };
+  const reader = { networkName: "devnet", target: { relay: "relay", indexer: "indexer" }, configuration: async () => undefined, post, account: async () => ({ balance: 100n * 10n ** 18n }) };
+  const fee = "25000031250000000000";
+  const { props } = account({ kind: "share-declare", fee, feeFloor: fee, operation: { shareBasisPoints: 2550, intervalDays: 7, payout: FUNDED_ADDRESS } }, { reader });
+  render(<ShareDeclareFlow {...props} />);
+  if (told) expect(await screen.findByText(told)).toBeTruthy();
+  else { await act(async () => {}); expect(screen.queryByText(/cost/)).toBeNull(); }
+  fireEvent.change(screen.getByLabelText("Share for voters (percent)"), { target: { value: "25.5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  await screen.findByRole("button", { name: "Sign and send" });
+  expect(within(screen.getByLabelText("What you sign")).getByText("Includes the reward share surcharge.")).toBeTruthy();
+});

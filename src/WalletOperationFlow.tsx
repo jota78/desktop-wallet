@@ -436,6 +436,7 @@ function OperationReview({ review, balance, recipients }: { review: Review; bala
         <div><dt>Fee</dt><dd>{transaction.shown.fee} {ticker}
           {transaction.preview.kind === "name-register" && <small>Includes the name registration surcharge.</small>}
           {transaction.preview.kind === "name-claim" && <small>Includes the name claim surcharge.</small>}
+          {transaction.preview.kind === "share-declare" && <small>Includes the reward share surcharge.</small>}
         </dd></div>
         <div><dt>Nonce</dt><dd>{transaction.preview.nonce}</dd></div>
         <div><dt>{isNonRootAsset ? `Total ${ticker} leaving the account` : "Total leaving the account"}</dt><dd>{transaction.shown.total} {ticker}</dd></div>
