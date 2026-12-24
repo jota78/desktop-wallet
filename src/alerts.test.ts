@@ -375,6 +375,36 @@ test("an indexer that lags by several reads still alerts, whatever the balance a
   } finally { vi.useRealTimers(); }
 });
 
+test.each([0, 1, 2])("a failed read after wait %i for a lagging indexer is tried again at the next wallet read", async failing => {
+  vi.useFakeTimers();
+  try {
+    const { reader: alerting, history, alerts, errors } = reader();
+    history.pages.set(MAIN, [sent, funding]);
+    alerting.update(read, [MAIN_TARGET()]);
+    await vi.advanceTimersByTimeAsync(0);
+    // The balance moved; the history shows nothing new at both reads, so the waits begin.
+    for (let read = 0; read < 2; read += 1) { alerting.update(moved(1n), [MAIN_TARGET()]); await vi.advanceTimersByTimeAsync(0); }
+    for (const wait of CATCH_UP_MS.slice(0, failing)) await vi.advanceTimersByTimeAsync(wait + 1);
+    history.failing.set(MAIN, new NodeUnavailable("no relay answered"));
+    await vi.advanceTimersByTimeAsync(CATCH_UP_MS[failing] + 1);
+    expect(errors.at(-1)).toMatchObject({ walletId: "w1" });
+    expect(alerts).toEqual([]);
+    // The network is back and the indexer has the transfer; the wallet itself does not move again.
+    history.failing.delete(MAIN);
+    history.pages.set(MAIN, [arrived(), sent, funding]);
+    alerting.update(moved(1n), [MAIN_TARGET()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alerts).toHaveLength(1);
+    expect(errors.at(-1)).toBeNull();
+    // Read and kept: later wallet reads of the same state read nothing.
+    const reads = history.count(MAIN);
+    alerting.update(moved(1n), [MAIN_TARGET()]);
+    await vi.advanceTimersByTimeAsync(CATCH_UP_MS[2] + 1);
+    expect(history.count(MAIN)).toBe(reads);
+    alerting.stop();
+  } finally { vi.useRealTimers(); }
+});
+
 test("a wallet whose rule is removed is no longer read, and a read under way is dropped", async () => {
   const { reader: alerting, history, alerts } = reader();
   alerting.update(read, [MAIN_TARGET()]);

@@ -274,6 +274,8 @@ export function createAlertReader(read: (address: string, page: number) => Promi
       entry.scanning = null;
       if (error === REFUSED) { stop(); return; }
       entry.failure = { message: errorText(error, "The history could not be read"), order: ++failures };
+      // A failed read for a lagging indexer ends its waits: the next wallet read starts over, as after any failed read.
+      if (late > 0) entry.state = null;
       report();
     });
   }
