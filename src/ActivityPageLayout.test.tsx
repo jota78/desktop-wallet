@@ -39,7 +39,7 @@ test("the full Activity page has the figures and the tabs the stylesheet lays ou
   expect(root).not.toBeNull();
   const stats = root!.querySelector(":scope > dl.wt-stats");
   expect(Array.from(stats!.querySelectorAll(":scope > div"), item => item.querySelector("dt")?.textContent))
-    .toEqual(["Available balance", "Transactions on page", "Pending on page"]);
+    .toEqual(["Available balance", "Transactions on page", "Pending"]);
   for (const item of Array.from(stats!.children)) expect(item.querySelectorAll(":scope > dt, :scope > dd")).toHaveLength(2);
   const tabs = root!.querySelector(".wt-history-body.panel > .wt-toolbar > .wt-tabs");
   expect(tabs?.getAttribute("role")).toBe("group");

@@ -499,6 +499,9 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
   const [showVote, setShowVote] = useState(false);
   const [sort, setSort] = useState<{ key: ActivitySort; desc: boolean }>({ key: "date", desc: true });
   const wallet = walletFor(props);
+  // The history holds only what is in a block. The relay's count of the account says how many wait for one.
+  const waiting = wallet ? accountDetails(wallet.info)?.waiting ?? 0 : 0;
+  const pending = Math.max(waiting, records?.filter(record => !record.block).length ?? 0);
   const data = (props.compact ? records?.slice(0, 5) : records)?.map(record => activityItem(record, address, words.get(record.id), props.net)) ?? [];
   const [expanded, setExpanded] = useState(() => new Set<string>());
   const toggle = (id: string, open: boolean) => setExpanded(previous => {
@@ -558,7 +561,7 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
       <div><dt>Available balance</dt><dd>{props.hideBalances ? hidden : wallet
         ? <PortfolioAmount amount={formatAmount(props.net, wallet.balance)} symbol={nativeTicker(props.net)} /> : "—"}</dd></div>
       <div><dt>Transactions on page</dt><dd>{records?.length ?? "—"}</dd></div>
-      <div><dt>Pending on page</dt><dd>{records?.filter(record => !record.block).length ?? "—"}</dd></div>
+      <div><dt>Pending</dt><dd>{records ? pending : "—"}</dd></div>
     </dl>}
     <div className={props.compact ? "wt-history-body" : "wt-history-body panel"}>
       {!props.compact && <div className="wt-toolbar">
@@ -567,8 +570,8 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
             onClick={() => setDirection(value)}>{value === "all" ? <>All activity {records && <span>{records.length}</span>}</> : DIRECTION[value]}</button>)}
         </div>
         {props.embedded && records && <button type="button" className="wt-pending" aria-pressed={status === "pending"}
-          title="Pending transactions on this page" onClick={() => { setDirection("all"); setStatus(status === "pending" ? "" : "pending"); }}>
-          {records.filter(record => !record.block).length} pending
+          title="Transactions waiting for a block" onClick={() => { setDirection("all"); setStatus(status === "pending" ? "" : "pending"); }}>
+          {pending} pending
         </button>}
         <TableSearch label="Search this page" value={query} onChange={setQuery} />
         <button type="button" className="wt-outline" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
@@ -584,6 +587,9 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
       {error && <p className="wt-message" role="alert">{error} <button className="text-link" onClick={() => setRetry(retry + 1)}>Retry</button></p>}
       {!error && !records && address && <p className="wt-message" role="status">Reading the history…</p>}
       {!address && <p className="wt-message">Select a wallet to read its activity.</p>}
+      {!props.compact && page === 1 && waiting > 0 && <p className="wt-message" role="status">{waiting === 1
+        ? "1 transaction of this wallet is waiting for a block. You will see it here once it is in one."
+        : `${waiting} transactions of this wallet are waiting for a block. You will see them here once they are in one.`}</p>}
       {records?.length === 0 && skipped === 0 && (page === 1 ? <div className="wt-welcome">
         <span className="wt-icon"><Activity aria-hidden="true" /></span>
         <div><strong>No transactions yet.</strong><p>When this wallet sends or receives funds, you’ll see the details here.</p></div>

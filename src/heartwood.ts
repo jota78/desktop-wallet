@@ -223,6 +223,8 @@ export type AccountState = {
   readonly nonce: bigint;
   /** The nonce counting the transactions waiting in the relay's pool, when it reported it. */
   readonly pendingNonce: bigint | null;
+  /** How many of its transactions wait in the relay's pool, from the two nonces of one answer. */
+  readonly waiting?: number;
   /** Whether the chain has seen the account. */
   readonly exists: boolean;
   /** How the account is authenticated (`key`, or another state), and the id of its key. */
@@ -449,6 +451,7 @@ export class HeartwoodReader {
     const metadata = isRecord(balance["metadata"]) ? balance["metadata"] : {};
     const details = await this.#ask(this.target.relay, "/account/details", identifier);
     const authentication = isRecord(details["authentication"]) ? details["authentication"] : null;
+    const [confirmedNonce, poolNonce] = [readUnits(details["nonce"]), readUnits(details["mempool_nonce"])];
     const rawVote = Array.isArray(details["vote"]) ? details["vote"] : [];
     const vote: { validator: string; basisPoints: number }[] = [];
     let conflictingVote = false;
@@ -479,6 +482,7 @@ export class HeartwoodReader {
       balance: total,
       nonce: metadata["nonce"] === undefined ? units(details["nonce"] ?? "0", "nonce") : units(metadata["nonce"], "metadata.nonce"),
       pendingNonce: typeof details["mempool_nonce"] === "string" ? units(details["mempool_nonce"], "mempool_nonce") : null,
+      waiting: confirmedNonce !== null && poolNonce !== null && poolNonce > confirmedNonce ? Number(poolNonce - confirmedNonce) : 0,
       exists: details["exists"] === true || metadata["exists"] === true,
       authentication: authentication ? { state: text(authentication["state"], "authentication.state"), keyId: typeof authentication["key_id"] === "string" ? authentication["key_id"] : null } : null,
       everValidator: optionalBool(details["ever_validator"], "ever_validator"),
