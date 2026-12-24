@@ -129,6 +129,9 @@ export interface TxRecord {
 /** A validator's standing. */
 export type ValidatorStatus = "active" | "standby" | "resigned-temporary" | "resigned-permanent";
 
+/** A resignation the network made for inactivity: the last round of the silent run, and the first block that may hold its revocation. Null where the relay names none. */
+export type InactiveResignation = { readonly lastRound: number | null; readonly revokeFrom: number | null };
+
 /** A registered validator. */
 export interface ValidatorInfo {
   readonly name: string;
@@ -137,6 +140,8 @@ export interface ValidatorInfo {
   /** Rank by vote weight (1 is first), when ranked. */
   readonly rank?: number;
   readonly status: ValidatorStatus;
+  /** Set when the network resigned the validator for inactivity; a validator that resigned itself has none. */
+  readonly inactive?: InactiveResignation;
   /** Total vote weight in base units. */
   readonly voteWeight: BaseUnits;
   /** Vote weight as a share of the supply, in basis points. */

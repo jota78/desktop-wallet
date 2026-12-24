@@ -196,6 +196,29 @@ test("no wallet, and a network that is no node's, are told", () => {
   expect(screen.getByText("Connect to the confirmed network to read this validator.")).toBeTruthy();
 });
 
+test("a validator the network resigned for inactivity is told why, and from which block it can be revoked", async () => {
+  const inactive = (resignation: unknown) => {
+    const answer = clone(recorded.resigned.record) as Json;
+    Object.assign(answer["validator"] as Json, { address: data.wallets[0]!.info.address, resignation });
+    return reads({ record: async () => readValidatorRecord(answer), seat: async () => readSeat({ ...recorded.seated.seat, eligible: false }) });
+  };
+  show(inactive({ reason: "inactivity", height: 36_100, last_inactive_round: 680, earliest_revoke_height: 36_207 }));
+  const banner = (await screen.findByRole("note")).textContent;
+  expect(banner).toContain("The network resigned this validator for now, because it forged no block for several rounds, up to round 680.");
+  expect(banner).toContain("until another validator replaces it");
+  expect(banner).toContain("Revoke the resignation on the Validator profile page from block 36,207 on, while its forger runs.");
+  expect(banner).not.toContain("has resigned");
+  cleanup();
+  // The height may be unavailable, and a note that cannot be read changes nothing else on the page.
+  show(inactive({ reason: "inactivity", height: 36_100, last_inactive_round: 680, earliest_revoke_height: null }));
+  expect((await screen.findByRole("note")).textContent).toMatch(/up to round 680\..*Revoke the resignation on the Validator profile page, while its forger runs/);
+  for (const other of [undefined, null, "inactivity", { reason: "other" }]) {
+    cleanup();
+    show(inactive(other));
+    expect((await screen.findByRole("note")).textContent).toContain("This validator has resigned for now.");
+  }
+});
+
 test("a resigned validator keeps the page with a banner that a seat is kept until it is replaced", async () => {
   const resigned = clone(recorded.resigned.record) as Json;
   ((resigned["validator"] as Json)["address"]) = data.wallets[0]!.info.address;

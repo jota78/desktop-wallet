@@ -9,9 +9,11 @@
 
 import { readUnits } from "./amount";
 import { ask } from "./chainReads";
+import type { InactiveResignation } from "./chainTypes";
 import { accountAllowsVoting } from "./heartwood";
 import { ChainError } from "./shared/wallet-ops/heartwood";
 import type { HeartwoodReader } from "./shared/wallet-ops/heartwood";
+import { inactiveResignation } from "./validator";
 
 type Json = Record<string, unknown>;
 
@@ -110,6 +112,8 @@ export type ValidatorRecord = {
   readonly name: string;
   readonly address: string;
   readonly status: ValidatorState;
+  /** Set when the network resigned the validator for inactivity. */
+  readonly inactive: InactiveResignation | null;
   readonly registrationHeight: number;
   readonly ranking: Ranking | null;
   readonly softwareVersion: string | null;
@@ -132,6 +136,7 @@ export function readValidatorRecord(answer: Json): ValidatorRecord {
   return {
     name: text(item["name"], "name"), address: address(item["address"], "address"),
     status: status === "active" ? "active" : status === "resigned_temporary" ? "resigned-temporary" : "resigned-permanent",
+    inactive: inactiveResignation(status, item["resignation"]),
     registrationHeight: count(item["registration_height"], "registration_height"), ranking,
     softwareVersion: attestation === null ? null : typeof attestation[BUILD_STAMP] === "string" && attestation[BUILD_STAMP] !== "" ? attestation[BUILD_STAMP] : typeof attestation["software_version"] === "string" ? attestation["software_version"] : null,
     stamp: stampOf(answer),

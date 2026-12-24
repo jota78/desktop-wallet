@@ -17,8 +17,10 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { MAX_UNITS, readUnits } from "./amount";
 import { ChainError as SharedChainError, decodeNodeAnswer, postRead, transactionFinality } from "./shared/wallet-ops/heartwood";
+import type { InactiveResignation } from "./chainTypes";
 import type { NodeBase } from "./networks";
 import { readPayoutSources, type PayoutSource } from "./blockPayout";
+import { inactiveResignation } from "./validator";
 
 /** The largest answer read, as in `node_request`: 8 MiB. */
 export const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
@@ -314,6 +316,7 @@ export type ValidatorEntry = {
   readonly name: string;
   readonly address: string;
   readonly status: "active" | "resigned_temporary" | "resigned_permanent";
+  readonly inactive: InactiveResignation | null;
   readonly registrationHeight: number;
   readonly rank: number | null;
   readonly voteWeight: bigint;
@@ -558,6 +561,7 @@ export class HeartwoodReader {
       const attestation = isRecord(found["attestation"]) ? found["attestation"] : {};
       return {
         name: text(found["name"], "name"), address: text(found["address"], "address"), status,
+        inactive: inactiveResignation(status, found["resignation"]),
         registrationHeight: count(found["registration_height"], "registration_height"),
         rank: typeof ranking["rank"] === "number" ? count(ranking["rank"], "ranking.rank") : null,
         voteWeight: units(ranking["vote_weight"] ?? "0", "ranking.vote_weight"),

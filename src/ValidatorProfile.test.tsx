@@ -85,6 +85,15 @@ test("each status in words and the rank or its absence", () => {
   cleanup();
 });
 
+test("a resignation by the network for inactivity is explained beside the status", () => {
+  show(asValidator({ status: "resigned-temporary", inactive: { lastRound: 680, revokeFrom: 36_207 } }));
+  expect(facts()[2]).toEqual(["Status", "resigned for now"]);
+  expect(screen.getByRole("note").textContent).toBe("The network resigned this validator for now, because it forged no block for several rounds, up to round 680. The resignation can be revoked from block 36,207 on, while its forger runs.");
+  cleanup();
+  show(asValidator({ status: "resigned-temporary" }));
+  expect(screen.queryByRole("note")).toBeNull();
+});
+
 test("the page shows no production figure of its own: the profile has no lifetime counters, the Validator page has the real ones", () => {
   show(asValidator({ production: { ...recorded.production, produced: 0n, missed: 0n } }));
   expect(document.body.textContent).not.toContain("Lifetime block production");

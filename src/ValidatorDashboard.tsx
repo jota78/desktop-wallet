@@ -3,7 +3,7 @@ import { ChartNoAxesCombined } from "lucide-react";
 import { heartwoodOf } from "./heartwoodNetwork";
 import { HeartwoodReader } from "./shared/wallet-ops/heartwood";
 import type { WalletReference } from "./storage";
-import { ownValidator } from "./validator";
+import { inactiveText, ownValidator, revokeWhen } from "./validator";
 import { RewardsSection } from "./ValidatorRewards";
 import { ppmText, reliabilityReasonText, seatText } from "./validatorFigures";
 import { validatorReads, type SeatState, type ValidatorReads, type ValidatorRecord } from "./validatorReads";
@@ -29,7 +29,8 @@ export function readsFor(net: object): ValidatorReads | null {
 }
 
 /** The status of the record in words, with what a resignation means for the seat. */
-function resignedNote(status: ValidatorRecord["status"]): string | null {
+function resignedNote({ status, inactive }: ValidatorRecord): string | null {
+  if (inactive) return `${inactiveText(inactive)} A validator that holds a seat keeps it until another validator replaces it. Revoke the resignation on the Validator profile page${revokeWhen(inactive)}.`;
   if (status === "resigned-temporary") return "This validator has resigned for now. A validator that holds a seat keeps it and keeps forging until another validator replaces it, so its rewards continue. Revoke the resignation on the Validator profile page.";
   if (status === "resigned-permanent") return "This validator has resigned for good. A validator that holds a seat keeps it and keeps forging until another validator replaces it, so its rewards continue until then.";
   return null;
@@ -81,7 +82,7 @@ function Body(props: WalletPageProps & { address: string; reads: ValidatorReads;
   // A heavy section is read again when a new round starts, and so at most every round (424 seconds on a network of 53 slots).
   const round = data?.ranking?.round ?? 0;
   const common = { net, reads, appHeight: height, privacy, calendar: props.calendar };
-  const note = data ? resignedNote(data.status) : null;
+  const note = data ? resignedNote(data) : null;
   return <div>
     <nav className="wallet-tabs" aria-label="Validator sections">{SECTIONS.map(item =>
       <button key={item.id} type="button" aria-pressed={section === item.id} className={section === item.id ? "active" : ""} onClick={() => setSection(item.id)}>{item.label}</button>)}</nav>

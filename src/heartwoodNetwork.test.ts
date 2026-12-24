@@ -159,6 +159,18 @@ test("validator directory status comes from the registration regardless of the r
   expect(items.map(({ status, rank }) => [status, rank])).toEqual([["active", 44], ["active", 60], ["resigned-temporary", 1]]);
 });
 
+test("the directory keeps why the network resigned a validator, and an unreadable reason costs nobody the list", async () => {
+  const [first] = RECORDED.validators.validators;
+  const cause = { reason: "inactivity", height: 36_100, last_inactive_round: 680, earliest_revoke_height: 36_207 };
+  const resigned = (resignation: unknown, status = "resigned_temporary") => ({ ...first, status, resignation });
+  const listed = [resigned(cause), resigned({ ...cause, earliest_revoke_height: null }), resigned(undefined), resigned("?"), resigned({ reason: "inactivity", last_inactive_round: -1 }), resigned(cause, "active")];
+  const { net } = await openHeartwood(setting, replay({ "/validator/list": { ...RECORDED.validators, validators: listed, total_count: listed.length } }).post);
+  const { items } = await net.validators.list();
+  expect(items.map(item => item.inactive)).toEqual([
+    { lastRound: 680, revokeFrom: 36_207 }, { lastRound: 680, revokeFrom: null }, undefined, undefined, { lastRound: null, revokeFrom: null }, undefined,
+  ]);
+});
+
 test("an address of another format is listed as unreadable, never read", async () => {
   const { post, calls } = replay();
   const { net } = await openHeartwood(setting, post);
