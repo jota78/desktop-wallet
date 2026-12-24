@@ -180,3 +180,32 @@ test.each(["Testnet", "Devnet"])("choosing %s opens its radio without switching 
   expect(picker.getByRole("radio", { name: new RegExp("^" + choice) }).getAttribute("aria-checked")).toBe("true");
   expect(mocks.open).toHaveBeenCalledTimes(calls);
 });
+
+test("a profile that is full says so before a wallet, a tracked address or a contact is begun", async () => {
+  const wallets = (count: number): WalletReference[] => Array.from({ length: count }, (_, index) => ({ id: `w${index}`, name: `Wallet ${index}`, kind: "watch", address: index ? `tice1other${index}` : FUNDED_ADDRESS, createdAt: "2026-01-01" }));
+  const profile = (count: number, contacts: number) => {
+    const loaded = state(wallets(count));
+    return { ...loaded, userProfiles: [{ ...loaded.userProfiles[0]!, contacts: Array.from({ length: contacts }, (_, index) => ({ id: `c${index}`, name: `Contact ${index}`, address: FUNDED_ADDRESS, note: "" })) }] } as unknown as ReturnType<typeof state>;
+  };
+  const press = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
+  await open({}, profile(100, 1000));
+  press("Wallets");
+  press("Add wallet");
+  expect(screen.getByText("This profile holds 100 wallets and tracked addresses, the most it can. Delete one first, or use another profile.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Add a wallet" })).toBeNull();
+  press("Notifications");
+  press("Track a wallet");
+  expect(screen.queryByRole("heading", { name: "Track a wallet" })).toBeNull();
+  press("Contacts");
+  press("Add contact");
+  expect(screen.getByText("This profile holds 1,000 contacts, the most it can. Remove one first, or use another profile.")).toBeTruthy();
+  // One that is there can still be changed.
+  press("Edit Contact 0");
+  expect(await screen.findByRole("heading", { name: "Edit contact" })).toBeTruthy();
+  cleanup();
+  testVault.reset();
+  await open({}, profile(99, 999));
+  press("Wallets");
+  press("Add wallet");
+  expect(await screen.findByRole("heading", { name: "Add a wallet" })).toBeTruthy();
+}, 30_000);

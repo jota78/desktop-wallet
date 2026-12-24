@@ -209,8 +209,12 @@ function validAlertRule(value: unknown): value is AlertRule {
   return bounds.length === 1 || BigInt(value.minUnits as string) <= BigInt(value.maxUnits as string);
 }
 
+/** The most wallets (tracked addresses count too) and contacts one profile holds; lib.rs refuses more as well. */
+export const MAX_WALLETS = 100;
+export const MAX_CONTACTS = 1000;
+
 function parseWallets(raw: unknown): WalletReference[] {
-  if (!Array.isArray(raw) || raw.length > 100) invalid("Invalid wallet references. Existing data was not changed.");
+  if (!Array.isArray(raw) || raw.length > MAX_WALLETS) invalid("Invalid wallet references. Existing data was not changed.");
   const ids = new Set<string>();
   return raw.map(value => {
     const optional = ["index", "publicKey", "firstAddress", "selection", "alerts", "icon"].filter(key => isRecord(value) && Object.hasOwn(value, key));
@@ -245,7 +249,7 @@ function parseWallets(raw: unknown): WalletReference[] {
 }
 
 function parseContacts(raw: unknown): Contact[] {
-  if (!Array.isArray(raw) || raw.length > 1000) invalid("Invalid contacts. Existing data was not changed.");
+  if (!Array.isArray(raw) || raw.length > MAX_CONTACTS) invalid("Invalid contacts. Existing data was not changed.");
   const ids = new Set<string>();
   return raw.map(value => {
     const hasIcon = isRecord(value) && Object.hasOwn(value, "icon");

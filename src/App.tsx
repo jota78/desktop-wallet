@@ -11,7 +11,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { nextNavItem, scrollItemIntoNav, useNavMore } from "./navScroll";
 import { AssetIllustration, IceLandscape } from "./Illustrations";
-import { emptyProfileIndex, isPinDeclined, networkDisplayLabel } from "./storage";
+import { emptyProfileIndex, isPinDeclined, MAX_CONTACTS, MAX_WALLETS, networkDisplayLabel } from "./storage";
 import type { Contact, ProfileIndex, ProfileSummary, UnlockedProfileData, UserProfile, WalletReference } from "./storage";
 import {
   changeProfilePassword,
@@ -784,13 +784,24 @@ export default function App() {
     setRowFocus(null);
   }, [rowFocus, page, action, state.profiles.length]);
 
+  /** Says that the profile is full before a new wallet is begun: its phrase would be written down for nothing. */
+  function walletsFull(): boolean {
+    if (state.profiles.length < MAX_WALLETS) return false;
+    setToast(`This profile holds ${MAX_WALLETS} wallets and tracked addresses, the most it can. Delete one first, or use another profile.`);
+    return true;
+  }
+  function openTrack() { if (!walletsFull()) setAction({ kind: "track" }); }
   function openSetup(initial: SetupStep = "choose") {
-    if (deletingNow.current) return;
+    if (deletingNow.current || walletsFull()) return;
     setWalletMenu(false);
     if (initial === "create" || initial === "import") { openCreateWallet(initial); return; }
     setAction({ kind: "setup", initial: net ? initial : "choose" });
   }
-  function openContact(contact?: Contact) { if (!net) { setToast("Connect to the network first"); return; } setAction({ kind: "contact", contact }); }
+  function openContact(contact?: Contact) {
+    if (!net) { setToast("Connect to the network first"); return; }
+    if (!contact && state.contacts.length >= MAX_CONTACTS) { setToast(`This profile holds ${MAX_CONTACTS.toLocaleString("en")} contacts, the most it can. Remove one first, or use another profile.`); return; }
+    setAction({ kind: "contact", contact });
+  }
 
   async function pinNewIdentity(served: string) {
     if (pinning) return;
@@ -1361,7 +1372,7 @@ export default function App() {
           {page === "overview" && <HeadingNetworkButton devMode={devMode} current={activeProfile.network} name={chainName} onChoose={choice => setAction({ kind: "network", choice })} />}
           {page === "wallets" && <button className="button button-primary" onClick={() => openSetup()}><Plus size={16} /> Add wallet</button>}
           {page === "contacts" && <button className="button button-primary" onClick={() => openContact()}><Plus size={16} /> Add contact</button>}
-          {page === "notifications" && net && state.profiles.some(wallet => wallet.alerts) && <button className="button button-primary" onClick={() => setAction({ kind: "track" })}><Plus size={16} /> Track a wallet</button>}
+          {page === "notifications" && net && state.profiles.some(wallet => wallet.alerts) && <button className="button button-primary" onClick={openTrack}><Plus size={16} /> Track a wallet</button>}
         </div>}
         <VoteWarningBanner warnings={shownWarnings} />
         {networkError && <IdentityBanner name={networkNoun(networkLabel)} error={networkError} recovery={recovery} change={identityChange} confirming={confirmingIdentity} onRetry={() => setRetry(value => value + 1)} onReview={() => { setPinNote(""); setConfirmingIdentity(true); }} onKeep={() => setConfirmingIdentity(false)}
@@ -1439,7 +1450,7 @@ export default function App() {
             actions={operationProps ? { operations: operationProps.operations, account: operationProps.operations, canSign: operationProps.canSign, onVote: () => navigate("vote"), onActivity: operationProps.onActivity, onChanged: operationProps.onChanged } : undefined} />}
           {page === "validatorDashboard" && walletProps && <ValidatorDashboard {...walletProps} selected={selected} onProfile={() => navigate("validatorProfile")} />}
           {page === "notifications" && <NotificationsPage net={net} wallets={state.profiles} alerts={listedAlerts} error={alertError} privacy={state.hideBalances}
-            kindLabel={wallet => KIND_LABEL[wallet.kind]} onTrack={() => setAction({ kind: "track" })} onSave={(id, alerts) => applyWalletChange({ kind: "setAlerts", id, alerts })} />}
+            kindLabel={wallet => KIND_LABEL[wallet.kind]} onTrack={openTrack} onSave={(id, alerts) => applyWalletChange({ kind: "setAlerts", id, alerts })} />}
           {page === "connection" && <ConnectionDetails snapshot={connection} network={networkLabel} calendar={calendar} />}
           {page === "profile" && <PersonalProfile state={state} onChange={updateState}
             onSwitchProfile={() => { void switchProfile(); }} onAppearance={() => setAction({ kind: "appearance" })} />}
