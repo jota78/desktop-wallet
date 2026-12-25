@@ -212,3 +212,17 @@ test("an action kind that no case of the save handles saves nothing, and never c
   expect((await screen.findByRole("alert")).textContent).toBe("Your changes could not be saved.");
   expect(onSave).not.toHaveBeenCalled();
 });
+
+test.each([false, true])("removing a contact says which of two contacts with the same name goes (balances hidden: %s)", hidden => {
+  const [first, second] = recordedAddresses();
+  const page = (address: string, note: string) => {
+    render(<WalletActionFlow privateMode={hidden} action={{ kind: "removeContact", contact: { id: note, name: "Alex", address, note } }} net={null} onSave={async () => {}} onExit={() => {}} onWallet={noWallet} />);
+    const text = document.body.textContent!;
+    cleanup();
+    return text;
+  };
+  const office = page(first!, "office");
+  expect(office).toContain("office");
+  expect(office.includes(first!)).toBe(!hidden);
+  expect(page(second!, "personal")).not.toBe(office);
+});

@@ -91,7 +91,13 @@ export function ProfileChooser({
   const passwordField = useRef<HTMLInputElement>(null);
 
   const hidden = profiles.filter(profile => profile.hideName);
-  const label = (profile: ProfileSummary) => !profile.hideName ? profile.name
+  const plain = (name: string) => name.trim().toLowerCase();
+  /** Profiles that share a name are numbered in the order of the list, as the hidden ones are. */
+  const named = (profile: ProfileSummary) => {
+    const same = profiles.filter(entry => !entry.hideName && plain(entry.name) === plain(profile.name));
+    return same.length > 1 ? `${profile.name.trim()} (${same.findIndex(entry => entry.id === profile.id) + 1})` : profile.name;
+  };
+  const label = (profile: ProfileSummary) => !profile.hideName ? named(profile)
     : hidden.length === 1 ? "Hidden profile" : `Hidden profile ${hidden.findIndex(entry => entry.id === profile.id) + 1}`;
 
   function startAction(kind: "rename" | "remove", profile: ProfileSummary) {
@@ -172,6 +178,7 @@ export function ProfileChooser({
             <dl className="profile-flow-review">
               <div><dt>Profile</dt><dd>{label(profile)}</dd></div>
               <div><dt>Network</dt><dd>{profile.networkLabel}</dd></div>
+              <div><dt>Created</dt><dd>{profile.createdAt.slice(0, 10)}</dd></div>
             </dl>
             <p className="profile-flow-note">Any wallets in this profile will only be recoverable using their written recovery phrases. This cannot be undone.</p>
             {useNameConfirm ? (

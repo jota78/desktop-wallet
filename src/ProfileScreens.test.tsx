@@ -118,3 +118,27 @@ test("the first-run fine print describes profile vault encryption and key lifecy
   expect(screen.getByText(/Your profile metadata and wallet recovery phrases stay on this device, encrypted under your profile password\./)).toBeTruthy();
   expect(screen.getByText(/Keys open in memory when needed and are released when the profile locks\./)).toBeTruthy();
 });
+
+test("profiles that share a name are numbered, also on the page that removes one", async () => {
+  const profiles = [
+    summary({ id: "a", name: "Main", createdAt: "2026-01-02T10:00:00.000Z" }),
+    summary({ id: "secret", name: "Main", hideName: true }),
+    summary({ id: "b", name: "Savings" }),
+    summary({ id: "c", name: "main", createdAt: "2026-12-20T10:00:00.000Z" }),
+  ];
+  const onRemove = vi.fn(async () => {});
+  render(<ProfileChooser theme="dark" profiles={profiles} error={null} onSelect={vi.fn()} onCreate={vi.fn()} onRename={vi.fn()} onRemove={onRemove} />);
+  for (const name of ["Rename Main (1)", "Remove Hidden profile", "Rename Savings", "Remove main (2)"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Main (1)" }));
+  expect(screen.getByRole("heading", { name: "Remove Main (1)?" })).toBeTruthy();
+  expect(screen.getByText("Created").nextElementSibling?.textContent).toBe("2026-01-02");
+  fireEvent.click(screen.getByRole("button", { name: "Keep profile" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove main (2)" }));
+  expect(screen.getByRole("heading", { name: "Remove main (2)?" })).toBeTruthy();
+  expect(screen.getByText("Created").nextElementSibling?.textContent).toBe("2026-12-20");
+  // The name to type is the saved one, without the number.
+  fireEvent.click(screen.getByRole("button", { name: /Forgot password/ }));
+  fireEvent.change(screen.getByLabelText("Type main to confirm removal"), { target: { value: "main" } });
+  fireEvent.click(screen.getByRole("button", { name: "Remove profile" }));
+  await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("c", { forceConfirmName: "main" }));
+});

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowRight, Check, KeyRound, ScanEye, Trash2, WalletMinimal, WifiOff } from "lucide-react";
+import { shownAddress } from "./DeleteWalletFlows";
 import type { Network } from "./chainTypes";
 import { EditableIcon } from "./WalletIcon";
 import { Flow } from "./Flow";
@@ -45,7 +46,7 @@ function unhandledAction(_action: never): Error { return new Error("Your changes
  * chooser hands those two to `onWallet`, which opens the password-protected flow of
  * CreateWallet.tsx. Every address typed here is checked against the connected network.
  */
-export function WalletActionFlow({ action, onSave, onExit, onWallet, net, theme, requireResetPassword = false }: { theme?: string; net: Network | null; action: WalletAction; onSave: (change: WalletChange) => Promise<void>; onExit: () => void; onWallet: (mode: "create" | "import") => void; requireResetPassword?: boolean }) {
+export function WalletActionFlow({ action, onSave, onExit, onWallet, net, theme, privateMode = false, requireResetPassword = false }: { privateMode?: boolean; theme?: string; net: Network | null; action: WalletAction; onSave: (change: WalletChange) => Promise<void>; onExit: () => void; onWallet: (mode: "create" | "import") => void; requireResetPassword?: boolean }) {
   const [step, setStep] = useState(action.kind === "setup" && action.initial !== "choose" ? 1 : 0);
   const [mode, setMode] = useState<SetupStep>(action.kind === "setup" ? action.initial : "choose");
   const [name, setName] = useState(action.kind === "contact" ? action.contact?.name ?? "" : action.kind === "renameWallet" ? action.wallet.name : "");
@@ -135,7 +136,13 @@ export function WalletActionFlow({ action, onSave, onExit, onWallet, net, theme,
         <li><strong>Save your recovery phrases.</strong> They’re the only way to open these wallets again.</li>
         <li><strong>Export metadata in Settings</strong> if you need a copy of your wallet references and contacts. The export leaves out recovery phrases.</li>
         <li><strong>Clearing data locks every open key</strong> and removes all profiles, encrypted vaults, wallet references, contacts, preferences and stored keystores from this device.</li>
-      </ul> : <p className="flow-intro">{removalNote}</p>}
+      </ul> : <>
+        <p className="flow-intro">{removalNote}</p>
+        {action.kind === "removeContact" && <dl className="flow-facts">
+          <div><dt>Address</dt><dd><code>{shownAddress(action.contact.address, privateMode)}</code></dd></div>
+          {action.contact.note && <div><dt>Note</dt><dd>{action.contact.note}</dd></div>}
+        </dl>}
+      </>}
       {action.kind === "reset" && requireResetPassword && <label className="field"><span>Profile password</span><input ref={passwordField} type="password" autoComplete="current-password" disabled={busy} /></label>}
       {error && <p className="flow-error" role="alert">{error}</p>}
       <div className="flow-actions"><button type="button" className="button button-ghost" disabled={busy} onClick={onExit}>Cancel</button><button type="submit" className="button button-danger" disabled={busy}>{busy ? "Removing…" : title}</button></div>
