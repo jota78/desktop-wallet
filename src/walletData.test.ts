@@ -3,6 +3,7 @@ import type { AssetId, Network, ValidatorInfo } from "./chainTypes";
 import { BadResponse } from "./iceRootErrors";
 import { STATUS_WORDS, addressProblem, formatAmount, historyOf, loadWalletData, productionText, safeText, uptime } from "./walletData";
 import { RECORDED } from "./test/heartwoodReplay";
+import answers from "./test/heartwood-answers.json";
 import { recordedAddresses, recordedHistories, recordedNetwork } from "./test/replay";
 
 let net: Network;
@@ -23,6 +24,11 @@ test("reads each wallet's balance in base units and every page of validators", a
   expect(requests).toContain("POST /validator/list");
   expect(data.height).toBe(BigInt(RECORDED.status.current_block_identifier.index));
   expect(data.unreadable).toEqual([]);
+});
+
+test("a page of history names the block that the indexer had when it answered", async () => {
+  const [address] = recordedHistories();
+  expect((await historyOf(net, address!)).height).toBe(answers.history.block_identifier.index);
 });
 
 test("wallet and first directory requests share one round trip after the block check", async () => {

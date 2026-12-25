@@ -293,7 +293,8 @@ export function payoutType(source: PayoutSource): string {
  * A page of history. `skipped` counts the records of the page whose shape this reader does not know (kept out of
  * `entries`): one record it cannot read never makes the page fail.
  */
-export type HistoryPage = { readonly entries: readonly HistoryEntry[]; readonly total: number; readonly nextOffset: number | null; readonly skipped: number };
+/** `height`: the block the indexer had when it answered. */
+export type HistoryPage = { readonly entries: readonly HistoryEntry[]; readonly total: number; readonly nextOffset: number | null; readonly skipped: number; readonly height?: number };
 
 /** A block as the indexer's search lists it. */
 export type BlockSummary = {
@@ -497,7 +498,8 @@ export class HeartwoodReader {
     const read = readHistory(answer, address);
     const entries = await this.#withPayoutSources(read.entries, address);
     const skipped = read.skipped;
-    return { entries, total: count(answer["total_count"], "total_count"), nextOffset: typeof answer["next_offset"] === "number" ? count(answer["next_offset"], "next_offset") : null, skipped };
+    const height = isRecord(answer["block_identifier"]) ? answer["block_identifier"]["index"] : undefined;
+    return { entries, total: count(answer["total_count"], "total_count"), nextOffset: typeof answer["next_offset"] === "number" ? count(answer["next_offset"], "next_offset") : null, skipped, ...(typeof height === "number" && Number.isSafeInteger(height) ? { height } : {}) };
   }
 
   /** The payouts of a page, named by where they came from (blockPayout.ts); the page is the same when the block headers cannot be read. */

@@ -498,3 +498,92 @@ test("transferAlert ignores custom native asset transfers for ROOT-denominated a
   const customRecord = { ...arrived(), asset: { id: "a".repeat(64), symbol: "GOLD", decimals: 2 } };
   expect(transferAlert(customRecord, MAIN_TARGET())).toBeNull();
 });
+
+// a new record that is not the one that moved the account
+/** `fakeHistory` of an indexer that is `behind` blocks behind: its answers name the block it has. */
+function laggingHistory(at: { height: number }) {
+  const history = fakeHistory();
+  const all = new Map<string, { record: TxRecord; height: number }[]>();
+  const readAt = async (address: string, page = 1): Promise<HistoryPage> => {
+    const height = at.height;
+    history.pages.set(address, (all.get(address) ?? []).filter(entry => entry.height <= height).map(entry => entry.record).reverse());
+    return { ...await history.read(address, page), height } as HistoryPage;
+  };
+  return { history: { ...history, read: readAt }, add: (address: string, record: TxRecord, height: number) => all.set(address, [...(all.get(address) ?? []), { record, height }]) };
+}
+/** A wallet read at block `height` with the balance moved by `step`. */
+const readAtBlock = (height: number, step: bigint): WalletData => ({ ...moved(step), height: BigInt(height), wallets: moved(step).wallets.map(wallet => ({ ...wallet, info: { ...wallet.info, heartwood: { ...(wallet.info as unknown as { heartwood: object }).heartwood, height } } as typeof wallet.info })) });
+const transferOf = (byte: string): TxRecord => ({ ...funding, id: byte.repeat(32) });
+/** Wallet reads every 8 s for half an hour, from block `from` on, all with the balance `step`; the indexer is `behind` blocks behind. */
+async function follow(alerting: ReturnType<typeof reader>["reader"], at: { height: number }, from: number, step: bigint, behind: number) {
+  for (let height = from; height < from + 225; height += 1) {
+    at.height = height - behind;
+    alerting.update(readAtBlock(height, step), [MAIN_TARGET()]);
+    await vi.advanceTimersByTimeAsync(8_000);
+  }
+}
+const keysOf = (alerts: readonly (readonly Alert[])[]) => alerts.flat().map(alert => alert.key.slice(0, 2));
+for (const behind of [0, 1, 2]) {
+  test(`two transfers in two blocks that follow each other both alert, once each, with an indexer ${behind} behind`, async () => {
+    vi.useFakeTimers();
+    try {
+      const at = { height: 10 - behind };
+      const lagging = laggingHistory(at);
+      const { reader: alerting, alerts } = reader(lagging.history as ReturnType<typeof fakeHistory>);
+      lagging.add(MAIN, funding, 5);
+      alerting.update(readAtBlock(10, 0n), [MAIN_TARGET()]);
+      await vi.advanceTimersByTimeAsync(8_000);
+      lagging.add(MAIN, transferOf("a1"), 11);
+      lagging.add(MAIN, transferOf("b2"), 12);
+      at.height = 11 - behind;
+      alerting.update(readAtBlock(11, 1n), [MAIN_TARGET()]);
+      await vi.advanceTimersByTimeAsync(8_000);
+      await follow(alerting, at, 12, 2n, behind);
+      expect(keysOf(alerts)).toEqual(["a1", "b2"]);
+      alerting.stop();
+    } finally { vi.useRealTimers(); }
+  });
+  test(`a transfer alerts after an asset arrived that moved nothing, with an indexer ${behind} behind`, async () => {
+    vi.useFakeTimers();
+    try {
+      const at = { height: 10 - behind };
+      const lagging = laggingHistory(at);
+      const { reader: alerting, alerts, history } = reader(lagging.history as ReturnType<typeof fakeHistory>);
+      lagging.add(MAIN, funding, 5);
+      alerting.update(readAtBlock(10, 0n), [MAIN_TARGET()]);
+      await vi.advanceTimersByTimeAsync(8_000);
+      // An asset transfer moves neither the ROOT balance nor the nonce, so it is not read when it comes.
+      lagging.add(MAIN, { ...transferOf("aa"), asset: { id: "a".repeat(64), symbol: "GOLD", decimals: 2 } } as TxRecord, 12);
+      for (let height = 11; height < 20; height += 1) { at.height = height - behind; alerting.update(readAtBlock(height, 0n), [MAIN_TARGET()]); await vi.advanceTimersByTimeAsync(8_000); }
+      expect(history.count(MAIN)).toBe(1);
+      lagging.add(MAIN, transferOf("c3"), 20);
+      await follow(alerting, at, 20, 1n, behind);
+      expect(keysOf(alerts)).toEqual(["c3"]);
+      if (behind === 0) expect(history.count(MAIN)).toBe(2);
+      expect(history.count(MAIN)).toBeLessThanOrEqual(6);
+      alerting.stop();
+    } finally { vi.useRealTimers(); }
+  });
+}
+test("a late read that finds only the earlier of two transfers waits on for the other", async () => {
+  vi.useFakeTimers();
+  try {
+    const at = { height: 10 };
+    const lagging = laggingHistory(at);
+    const { reader: alerting, alerts } = reader(lagging.history as ReturnType<typeof fakeHistory>);
+    lagging.add(MAIN, funding, 5);
+    alerting.update(readAtBlock(10, 0n), [MAIN_TARGET()]);
+    await vi.advanceTimersByTimeAsync(0);
+    lagging.add(MAIN, transferOf("a1"), 11);
+    lagging.add(MAIN, transferOf("b2"), 12);
+    // The indexer stands still at 10 while both blocks come, reaches 11 within the first wait and 12 within the second.
+    for (const height of [12, 13]) { alerting.update(readAtBlock(height, 2n), [MAIN_TARGET()]); await vi.advanceTimersByTimeAsync(1_000); }
+    at.height = 11;
+    await vi.advanceTimersByTimeAsync(CATCH_UP_MS[0]);
+    expect(keysOf(alerts)).toEqual(["a1"]);
+    at.height = 14;
+    await vi.advanceTimersByTimeAsync(CATCH_UP_MS[1] + CATCH_UP_MS[2]);
+    expect(keysOf(alerts)).toEqual(["a1", "b2"]);
+    alerting.stop();
+  } finally { vi.useRealTimers(); }
+});

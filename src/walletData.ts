@@ -128,10 +128,10 @@ async function readDirectory(net: Network, first: Page<ValidatorInfo>) {
   }
 }
 
-/** One page of a wallet's history, newest first. One transfer is one record, however many recipients it pays. */
-export async function historyOf(net: Network, address: string, page = 1): Promise<{ readonly records: readonly TxRecord[]; readonly hasNext: boolean; readonly skipped: number }> {
+/** One page of a wallet's history, newest first. One transfer is one record, however many recipients it pays. `height`: the block the indexer had read. */
+export async function historyOf(net: Network, address: string, page = 1): Promise<{ readonly records: readonly TxRecord[]; readonly hasNext: boolean; readonly skipped: number; readonly height?: number }> {
   const listing = await net.history.forAccount(address, { page, limit: 25 });
-  return { records: listing.items, hasNext: listing.hasNext, skipped: listing.skipped ?? 0 };
+  return { records: listing.items, hasNext: listing.hasNext, skipped: listing.skipped ?? 0, ...(listing.height === undefined ? {} : { height: listing.height }) };
 }
 
 /** A displayed amount or sum of the network's coin with its ticker, such as "1,250.5 ROOT" ("tROOT" on the test network). */
