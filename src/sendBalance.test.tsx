@@ -96,9 +96,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); lockAll(); });
 
 /** The Send page of a wallet that holds exactly 1 ROOT, as the page's own balance line and a fresh read both say. */
-function mountWithOneRoot() {
+function mountWithOneRoot(privateMode = false) {
   const balance = vi.fn(async () => ONE_ROOT);
-  render(<PqSendFlow profileId="profile" selected={WALLET} contacts={[]} privateMode={false} net={net} setting={SETTING}
+  render(<PqSendFlow profileId="profile" selected={WALLET} contacts={[]} privateMode={privateMode} net={net} setting={SETTING}
     balance={ONE_ROOT} height={10n} operations={{ assetBalances: async () => [], balance }} onChanged={async () => {}} onExit={() => {}} />);
   return balance;
 }
@@ -135,6 +135,13 @@ test("5 ROOT typed in a wallet that holds 1 ROOT is refused before it is signed"
   expect(screen.queryByLabelText("What you sign")).toBeNull();
   expect(count("id_draft_sign")).toBe(0);
   expect(count("id_draft_release")).toBe(1);
+});
+
+test("with the balances hidden the refusal does not show the balance", async () => {
+  mountWithOneRoot(true);
+  fill(FIRST, "5");
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("This account holds •••• ROOT, which does not cover 5 ROOT and the network fee of 0.040375 ROOT. Nothing was signed.");
 });
 
 test("a balance that cannot be read leaves the judgment to the network", async () => {

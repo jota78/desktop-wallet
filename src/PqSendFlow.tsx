@@ -30,7 +30,7 @@ import "./transfer-pages.css";
 import type { Contact, WalletReference } from "./storage";
 import type { AccountOperations } from "./walletOperations";
 import { shortAddress } from "./WalletPages";
-import { addressProblem, formatAmount, safeText } from "./walletData";
+import { addressProblem, formatAmount, operationMessage, safeText } from "./walletData";
 import "./wallet-flows.css";
 
 type Entry = TransferEntry & { id: string };
@@ -654,7 +654,7 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         {copied && <p role="status">{copied}</p>}
       </div>}
       {busy && <p role="status">{status}</p>}
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="flow-error" role="alert">{operationMessage(error, privateMode)}</p>}
     </fieldset>
   </Flow>;
 }
