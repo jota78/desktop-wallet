@@ -9,7 +9,7 @@ import { NodeUnavailable, WrongPasswordOrCorrupt } from "./test/chainErrors";
 import { nextPhrase } from "./test/phrases";
 import { keyOf } from "./test/addresses";
 import { KEYSTORE, KEYSTORE_PHRASE } from "./test/keystore";
-import { testOperationScreen } from "./test/operationScreen";
+import { testOperationScreen, transactionId } from "./test/operationScreen";
 import App, { DESCRIPTION_GAP_PX } from "./App";
 import { DEVICE_SETTINGS } from "./deviceSettings";
 import { WalletErrorBoundary } from "./WalletErrorBoundary";
@@ -1225,6 +1225,78 @@ async function heldProfileOnSwitchableNode(hold?: Promise<void>) {
 
 
 
+
+
+/** The node answers again, and the page shows its data. */
+async function nodeBack(node: Awaited<ReturnType<typeof heldProfileOnSwitchableNode>>) {
+  node.node.state = "up";
+  node.report(blockEvent());
+  await vi.waitFor(() => expect(screen.queryByText(NOT_CONNECTED)).toBeNull());
+}
+
+test.each(["sending", "sent", "unanswered"] as const)("an asset transfer that is %s stays on the page through a failed read", async stage => {
+  const [held] = recordedAddresses();
+  const asset = { id: "a".repeat(64), symbol: "GOLD", decimals: 2, balance: 1205n };
+  const made = testOperationScreen({ kind: "transfer", operation: { asset: asset.id, outputs: [{ address: held, amount: "1200" }] } });
+  const plugin = made.command.getMockImplementation()!;
+  let answer!: () => void;
+  const waiting = new Promise<void>(done => { answer = done; });
+  made.command.mockImplementation(async (name, args) => {
+    if (name === "id_signed_submit" && stage === "sending") { await waiting; return { id: transactionId, broadcast: true }; }
+    if (name === "id_signed_submit" && stage === "unanswered") throw new PqError("Timeout", "The node did not answer in time.");
+    return plugin(name, args);
+  });
+  made.props.operations.assetBalances.mockResolvedValue([asset]);
+  const operations = { ...made.props.operations, wallet: () => ({ id: "held" }), addressCheck: () => null, pin: () => validatorPin, peers: () => [] };
+  operationsOf.fake = () => operations;
+  const node = await heldProfileOnSwitchableNode();
+  const detail = await chooseFromWallets("Main");
+  fireEvent.click(detail.getByRole("button", { name: "Assets" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send GOLD" }));
+  fireEvent.change(screen.getByLabelText("Recipient address"), { target: { value: held } });
+  fireEvent.change(screen.getByLabelText("Amount in GOLD"), { target: { value: "12" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign and send" }));
+  await vi.waitFor(() => expect(made.command.mock.calls.map(([name]) => name)).toContain("id_signed_submit"));
+  const outcome = stage === "unanswered" ? () => screen.findByRole("button", { name: "Send again" }) : () => screen.findByText(transactionId);
+  if (stage !== "sending") await outcome();
+  await node.fail();
+  if (stage === "sending") answer();
+  await outcome();
+  await nodeBack(node);
+  await outcome();
+  expect(made.command.mock.calls.filter(([name]) => name === "id_signed_submit")).toHaveLength(1);
+});
+
+test("a validator registration's result, with the names of its key files, stays on the page through a failed read", async () => {
+  const [held] = recordedAddresses();
+  const { platform } = validatorPlatform({ network: "testnet" });
+  const balance = async () => 1_000n * 10n ** 18n;
+  const operations = {
+    ticker: "ROOT", isUnlocked: () => true, unlock: vi.fn(), requireIdentity: vi.fn(), burnMinimum: () => null, assetBalances: vi.fn(), votingOptions: vi.fn(), session: vi.fn(),
+    identity: async () => ({ name: null, vote: [], validator: false, nonce: 0n }), balance, pin: () => validatorPin,
+    validatorSession: (onSent: () => void) => new ValidatorSession({ platform, profileId: "profile", wallet: { address: held! }, keyHandle: async () => 2, pin: validatorPin, balance, reader: null, onSent }),
+  };
+  operationsOf.fake = () => operations;
+  const node = await heldProfileOnSwitchableNode();
+  const detail = await chooseFromWallets("Main");
+  fireEvent.click(detail.getByRole("button", { name: "More wallet actions" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Validator profile" }).at(-1)!);
+  fireEvent.change(await screen.findByRole("combobox", { name: /Which network/ }), { target: { value: "Devnet" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /set up my relay/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Register as a validator" }));
+  for (const [label, value] of [[/^Validator name/, "alder"], [/^Key file passphrase/, "correct horse battery"], [/^Repeat the passphrase/, "correct horse battery"]] as const) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save the key files, sign and send" }));
+  await screen.findByText("Your key files");
+  await node.fail();
+  expect(screen.getByText("Your key files")).toBeTruthy();
+  // The validator's own facts come from the reads that fail, so they are not shown meanwhile.
+  expect(screen.queryByText("This wallet's validator")).toBeNull();
+  await nodeBack(node);
+  expect(screen.getByText("Your key files")).toBeTruthy();
+  expect(screen.getByText("This wallet's validator")).toBeTruthy();
+});
 
 
 test("Validators lists the validators and offers no vote or validator action", async () => {

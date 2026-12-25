@@ -53,7 +53,7 @@ function ValidatorIntro() {
   </div>;
 }
 
-export function ValidatorProfile(props: WalletPageProps & { selected: WalletReference | null; actions?: ValidatorOperationProps; onOpenDashboard?: () => void }) {
+export function ValidatorProfile(props: WalletPageProps & { selected: WalletReference | null; actions?: ValidatorOperationProps; onOpenDashboard?: () => void; checking?: boolean }) {
   const { net, data, selected } = props;
   const view = data.wallets.find(wallet => wallet.ref.id === selected?.id);
   const own = view ? ownValidator(view.info, data.validators) : undefined;
@@ -71,12 +71,12 @@ export function ValidatorProfile(props: WalletPageProps & { selected: WalletRefe
     {props.onOpenDashboard && <div className="validator-profile-dashboard"><dt>Blocks, rewards and production</dt><dd><button type="button" className="text-link" onClick={props.onOpenDashboard}>Open the Validator page <ArrowRight aria-hidden="true" size={15} /></button></dd></div>}
   </dl>;
   const { actions } = props;
-  return <div className="validator-profile"><section className="panel validator-profile-summary">
+  return <div className="validator-profile">{!props.checking && <section className="panel validator-profile-summary">
     <div className="panel-head"><h2><Server aria-hidden="true" size={18} />This wallet's validator</h2>
       {selected && view && view.info.validatorName === undefined && <span className="validator-unregistered">Not registered</span>}
       <WalletSelect {...props} /></div>
     <div className="panel-body">{body}</div>
-  </section>
+  </section>}
   {actions && selected && view && <ValidatorActions key={selected.id} {...actions} walletName={selected.name} address={selected.address}
     status={own?.status} takenNames={new Set(data.validators.map(validator => validator.name))} balance={view.balance} hideBalances={props.hideBalances} height={data.height} />}
   </div>;
