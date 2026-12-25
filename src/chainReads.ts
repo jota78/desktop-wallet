@@ -365,6 +365,23 @@ export async function readLock(reader: HeartwoodReader, id: string): Promise<Loc
   };
 }
 
+/**
+ * When the open time locks of an account open, by lock id: a page of the indexer's list, newest first. The relay's list of an
+ * account's locks does not say it, and one `/lock` for each would pass the 300 requests a minute it allows a client.
+ */
+export async function readOpeningSlots(reader: HeartwoodReader, address: string, role: LockRole, offset = 0): Promise<{ readonly slots: ReadonlyMap<string, number>; readonly next: number | null }> {
+  const answer = await ask(reader, 'indexer', '/lock/list', { [role]: address, kind: 'time-lock', state: 'open', offset, limit: 100 });
+  const slots = new Map<string, number>();
+  for (const entry of list(answer['locks'], 'locks')) {
+    const lock = rec(entry, 'locks[]');
+    const slot = count(lock['unlock_slot'], 'unlock_slot');
+    slots.set(hash(lock['lock_id'], 'lock_id'), slot <= 0xffffffff ? slot : bad('unlock_slot'));
+  }
+  const next = answer['next_offset'] == null ? null : count(answer['next_offset'], 'next_offset');
+  if (next !== null && next <= offset) bad('next_offset');
+  return { slots, next };
+}
+
 // ---- time ----------------------------------------------------------------------------------------
 
 /** The unlock slot of a clock time (seconds since 1970): `(time - epoch) / blockTime`, rounded up so the lock is never earlier than asked. */

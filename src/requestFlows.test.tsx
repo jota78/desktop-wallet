@@ -652,64 +652,66 @@ test("a time lock that is not open yet is refused before it is reviewed, and one
   expect((await screen.findByRole("button", { name: "Review transaction" }) as HTMLButtonElement).disabled).toBe(false);
 });
 
-test("a time lock sent to the wallet says when it opens, on the list and in its claim, as one the wallet made does", async () => {
-  const slots: Record<string, number> = { ["1".repeat(64)]: 1_000, ["2".repeat(64)]: 2_000, ["3".repeat(64)]: 3_000 };
-  const [first, second, made] = Object.keys(slots);
-  const locks = [wireLock({ lock_id: first }), wireLock({ lock_id: second, amount: "700" }), wireLock({ lock_id: made, role: "sender", sender: FUNDED_ADDRESS, recipient: "tice1friend" }),
-    wireLock({ lock_id: "4".repeat(64), claimable_now: true }), wireLock({ lock_id: "5".repeat(64), kind: "htlc" })];
-  const reader = lockReader(locks);
+/** A reader whose indexer lists when each of these time locks opens, `size` to a page. */
+function openingReader(locks: ReturnType<typeof wireLock>[], slotOf: (id: string) => number, refuse = () => false, size = 100) {
+  const reader = lockReader([]);
   const base = reader.post;
   const asked: string[] = [];
-  let running = 0, most = 0, refuse = true;
+  let running = 0;
   reader.post = async (node, route, body) => {
-    if (route !== "/lock") return base(node, route, body);
-    const id = String(body["lock_id"]);
-    asked.push(id); running += 1; most = Math.max(most, running);
+    if (route === "/account/locks") {
+      const mine = locks.filter(lock => lock["role"] === body["role"]), from = Number(body["offset"]), end = from + 100;
+      return { locks: mine.slice(from, end), total_count: mine.length, next_offset: end < mine.length ? end : null };
+    }
+    if (route === "/lock") asked.push("/lock");
+    if (route !== "/lock/list") return base(node, route, body);
+    const role = body["recipient"] ? "recipient" : "sender", from = Number(body["offset"]), end = from + size;
+    asked.push(`${role} ${from}`);
+    expect(++running).toBe(1);
     await new Promise(resolve => setTimeout(resolve, 5));
     running -= 1;
-    // The relay refuses the second lock once (more reads at once than it allows).
-    if (id === second && refuse) { refuse = false; throw new Error("unavailable"); }
-    return { lock: { lock_id: id, kind: "time-lock", state: "open", unlock_slot: slots[id], unlock_time: slots[id]! * 8 } };
+    if (refuse()) throw new Error("unavailable");
+    expect(body).toMatchObject({ [role]: FUNDED_ADDRESS, kind: "time-lock", state: "open" });
+    const mine = locks.filter(lock => lock["role"] === role && lock["kind"] === "time-lock").reverse();
+    return { locks: mine.slice(from, end).map(lock => ({ lock_id: lock.lock_id, kind: "time-lock", state: "open", unlock_slot: slotOf(lock.lock_id) })), total_count: mine.length, next_offset: end < mine.length ? end : null };
   };
   const flow = account({});
   vi.spyOn(flow.props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query(reader as never)) as never);
+  return { flow, asked };
+}
+const opensAt = (slot: number) => `Opens ${unlockText(slot, { epochUnix: 1_700_000_000, blockTime: 8 })}`;
+
+test("a time lock sent to the wallet says when it opens, on the list and in its claim, as one the wallet made does", async () => {
+  const slots: Record<string, number> = { ["1".repeat(64)]: 1_000, ["2".repeat(64)]: 2_000, ["3".repeat(64)]: 3_000 };
+  const [first, second, made] = Object.keys(slots) as [string, string, string];
+  let refusals = 1;
+  const { flow, asked } = openingReader([wireLock({ lock_id: first }), wireLock({ lock_id: second, amount: "700" }), wireLock({ lock_id: made, role: "sender", sender: FUNDED_ADDRESS, recipient: "tice1friend" }),
+    wireLock({ lock_id: "4".repeat(64), claimable_now: true }), wireLock({ lock_id: "5".repeat(64), kind: "htlc" })], id => slots[id] ?? 9, () => refusals-- > 0);
   const view = render(<LocksPage {...flow.props} height={40n} />);
-  const opens = (slot: number) => `Opens ${unlockText(slot, { epochUnix: 1_700_000_000, blockTime: 8 })}`;
-  expect(await screen.findByText(opens(1_000))).toBeTruthy();
-  // The next block tries what failed again, and asks for nothing it knows.
+  await waitFor(() => expect(asked).toEqual(["recipient 0"]));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(screen.queryByText(/^Opens /)).toBeNull();
+  // The next block tries what failed again, and the ones after it ask for nothing the page knows.
   view.rerender(<LocksPage {...flow.props} height={41n} />);
-  expect(await screen.findByText(opens(2_000))).toBeTruthy();
-  expect(await screen.findByText(opens(3_000))).toBeTruthy();
+  for (const slot of Object.values(slots)) expect(await screen.findByText(opensAt(slot))).toBeTruthy();
   view.rerender(<LocksPage {...flow.props} height={42n} />);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
-  expect(asked).toEqual([first, second, second, made]);
-  expect(most).toBe(1);
-  fireEvent.click(screen.getByLabelText(`Claim 7 GOLD from lock ${second!.slice(0, 8)}`));
+  expect(asked).toEqual(["recipient 0", "recipient 0", "sender 0"]);
+  fireEvent.click(screen.getByLabelText(`Claim 7 GOLD from lock ${second.slice(0, 8)}`));
   fireEvent.click(screen.getByRole("button", { name: "Claim the chosen locks" }));
-  expect((await screen.findByLabelText("Locks to claim")).textContent).toContain(opens(2_000));
+  expect((await screen.findByLabelText("Locks to claim")).textContent).toContain(opensAt(2_000));
   fireEvent.click(screen.getByRole("button", { name: /Back|Cancel/ }));
-  expect(await screen.findByText(opens(3_000))).toBeTruthy();
-  expect(asked).toHaveLength(4);
+  expect(await screen.findByText(opensAt(3_000))).toBeTruthy();
+  expect(asked).toHaveLength(3);
 });
 
-test("the opening times of 40 locks the wallet made are read one after the other", async () => {
-  const ids = Array.from({ length: 40 }, (_, index) => index.toString(16).padStart(2, "0").repeat(32));
-  const reader = lockReader(ids.map(lock_id => wireLock({ lock_id, role: "sender", sender: FUNDED_ADDRESS, recipient: "tice1friend" })));
-  const base = reader.post;
-  let running = 0, most = 0;
-  reader.post = async (node, route, body) => {
-    if (route !== "/lock") return base(node, route, body);
-    running += 1; most = Math.max(most, running);
-    await Promise.resolve();
-    running -= 1;
-    return { lock: { lock_id: String(body["lock_id"]), kind: "time-lock", state: "open", unlock_slot: 1_000, unlock_time: 8_000 } };
-  };
-  const flow = account({});
-  vi.spyOn(flow.props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query(reader as never)) as never);
+test("the opening times of 250 locks take three requests, not one for each lock", async () => {
+  const locks = Array.from({ length: 250 }, (_, index) => wireLock({ lock_id: (index + 1).toString(16).padStart(64, "0"), role: "sender", sender: FUNDED_ADDRESS, recipient: "tice1friend" }));
+  const { flow, asked } = openingReader(locks, () => 1_000);
   render(<LocksPage {...flow.props} height={40n} />);
-  await waitFor(() => expect(screen.getAllByText(/^Opens 2023/)).toHaveLength(40));
-  expect(most).toBe(1);
-});
+  await waitFor(() => expect(screen.getAllByText(/^Opens 2023/)).toHaveLength(250), { timeout: 15_000 });
+  expect(asked).toEqual(["sender 0", "sender 100", "sender 200"]);
+}, 20_000);
 
 test("locks beyond the first 300 are reached with Show more, and the screen says how many are shown of how many", async () => {
   const hex = (index: number) => index.toString(16).padStart(4, "0").repeat(16);

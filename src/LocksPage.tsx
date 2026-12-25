@@ -8,7 +8,7 @@ import { ArrowRight, CalendarClock, Inbox, KeyRound } from "lucide-react";
 import { errorText } from "./network";
 import { CLAIM_MAX, htlcClaimRequest, htlcLockRequest, htlcRefundRequest, ROOT_ASSET_ID, shownAsset, timeLockClaimRequest, timeLockTransferRequest, type AssetRef } from "./assetOps";
 import { unlockText } from "./activityDetail";
-import { readAccountLocksFrom, readLock, slotAt, type AccountLock } from "./chainReads";
+import { readAccountLocksFrom, readLock, readOpeningSlots, slotAt, type AccountLock } from "./chainReads";
 import { pqCommand, pqErrorText } from "./pqKeys";
 import { AssetSelect, Confirm, Facts, Field, Loading, Memo, Note, RecipientField, RequestFlow, Section, Unavailable, useChain, useHeldAssets, useRelease, type DataProps } from "./requestKit";
 import { useRecipientNames } from "./recipientNames";
@@ -55,30 +55,37 @@ export function LocksPage(props: DataProps) {
 type Opens = (lock: AccountLock) => string | null;
 
 /**
- * Reads into `slots` when these time locks open: the list of an account's locks does not say it. One lock after the other, as
- * the relay limits what a client reads at once, and each only once, as a lock keeps its slot. After a read that failed the
- * rest waits for the next block.
+ * Reads into `slots` when these time locks open: the list of an account's locks does not say it. The indexer lists them a
+ * hundred at a time; its pages are read one after the other, only until every lock on screen has its time, and what is known
+ * is not asked for again, as a lock keeps its slot. After a read that failed the rest waits for the next block.
  */
-function useOpeningSlots(props: DataProps, slots: Map<string, number>, locks: readonly AccountLock[]) {
+function useOpeningSlots(props: DataProps, slots: Map<string, number>, address: string, received: readonly AccountLock[], made: readonly AccountLock[]) {
   const [, show] = useReducer((count: number) => count + 1, 0);
-  const ids = locks.map(lock => lock.id);
+  const wanted = { recipient: received.map(lock => lock.id), sender: made.map(lock => lock.id) };
+  const running = useRef(false);
+  const newest = useRef(wanted);
+  newest.current = wanted;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
-    let active = true;
     void (async () => {
-      for (const id of ids) {
-        if (!active) return;
-        if (slots.has(id)) continue;
-        try {
-          const { unlockSlot } = await props.operations.read(reader => readLock(reader, id));
-          if (unlockSlot !== null) slots.set(id, unlockSlot);
-        } catch { return; }
-        if (active) show();
-      }
+      if (running.current) return;
+      running.current = true;
+      try {
+        for (const role of ["recipient", "sender"] as const) {
+          for (let from: number | null = 0; from !== null && mounted.current && newest.current[role].some(id => !slots.has(id));) {
+            const at: number = from;
+            const page = await props.operations.read(reader => readOpeningSlots(reader, address, role, at));
+            for (const [id, slot] of page.slots) slots.set(id, slot);
+            if (mounted.current) show();
+            from = page.next;
+          }
+        }
+      } catch { /* The next block tries again. */ } finally { running.current = false; }
     })();
-    return () => { active = false; };
-    // The ids as one text: the list is made again on every render.
+    // The ids as one text: the lists are made again on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.operations, props.height, slots, ids.join()]);
+  }, [props.operations, props.height, slots, address, wanted.recipient.join(), wanted.sender.join()]);
 }
 
 /**
@@ -129,7 +136,7 @@ function LocksHome({ onView, slots, opens, ...props }: DataProps & { onView: (vi
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const timeLocks = (incoming.data ?? []).filter(lock => lock.kind === "time-lock");
   const hashLocks = (incoming.data ?? []).filter(lock => lock.kind === "htlc");
-  useOpeningSlots(props, slots, [...timeLocks.filter(lock => !lock.claimableNow), ...(outgoing.data ?? []).filter(lock => lock.kind === "time-lock")]);
+  useOpeningSlots(props, slots, address, timeLocks.filter(lock => !lock.claimableNow), (outgoing.data ?? []).filter(lock => lock.kind === "time-lock"));
   const picked = timeLocks.filter(lock => chosen.includes(lock.id));
   const oneAsset = new Set(picked.map(lock => lock.asset.id)).size === 1;
   const noLocks = [incoming, outgoing].every(list => list.data?.length === 0 && list.next === null && !list.error);
