@@ -374,12 +374,14 @@ function activityItem(record: TxRecord, own: string | undefined, row: ActivityRo
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function shortDate(date: Date, calendar: CalendarMode | undefined) {
+/** A row's day and time in UTC, with the year unless it is the current one. */
+export function shortDate(date: Date, calendar: CalendarMode | undefined, now = new Date()) {
   const clock = date.toISOString().slice(11, 16);
-  if (calendar !== "ifc") return `${dayMonth.format(date)}, ${clock}`;
+  const year = date.getUTCFullYear() === now.getUTCFullYear() ? "" : ` ${date.getUTCFullYear()}`;
+  if (calendar !== "ifc") return `${dayMonth.format(date)}${year}, ${clock}`;
   const fixed = gregorianToIfc(date);
   const label = fixed.kind === "regular" ? `${fixed.day} ${fixed.month}` : fixed.kind === "leap-day" ? "Leap Day" : "Year Day";
-  return `${label}, ${clock}`;
+  return `${label}${year}, ${clock}`;
 }
 
 export function TableSearch({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {

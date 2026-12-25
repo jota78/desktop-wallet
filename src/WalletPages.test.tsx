@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import * as activityRows from "./activityRows";
-import { WalletActivity, WalletOverview, WalletReceive, shortAddress } from "./WalletPages";
+import { WalletActivity, WalletOverview, WalletReceive, shortAddress, shortDate } from "./WalletPages";
 import { qrModules, qrPath } from "./QrCode";
 import { addressProblem, formatAmount, historyOf, loadWalletData, safeText } from "./walletData";
 import type { WalletReference } from "./storage";
@@ -428,4 +428,14 @@ test("a received asset named like the coin never reads like the coin in a collap
   const warning = factsOf(fakeRow).find(([name]) => name === "Check the asset");
   expect(warning?.[1]).toContain("This is not the network's coin");
   expect(warning?.[1]).toContain("cccc…cccc");
+});
+
+test("an Activity row names the year when it is not the current one, in both calendars and by UTC", () => {
+  const now = new Date("2027-01-01T00:00:00Z");
+  const row = (time: string, calendar?: "ifc") => shortDate(new Date(time), calendar, now);
+  expect(row("2027-01-01T00:00:00Z")).toBe("1 Jan, 00:00");
+  expect(row("2026-12-31T23:59:59Z")).toBe("31 Dec 2026, 23:59");
+  expect(row("2028-02-29T10:00:00Z")).toBe("29 Feb 2028, 10:00");
+  expect(row("2027-01-01T10:00:00Z", "ifc")).toBe("1 Jan, 10:00");
+  expect(row("2026-12-31T23:50:00Z", "ifc")).toBe("Year Day 2026, 23:50");
 });
