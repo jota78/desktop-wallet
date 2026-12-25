@@ -1190,6 +1190,39 @@ test("a send of another operation flow that got no answer shows on Send too", as
   expect(screen.getByRole("alert").textContent).toBe(MAY_HAVE_BEEN_RECEIVED);
 });
 
+test.each(["no answer", "admitted", "refused"] as const)("Send opened again while a payment is under way says that it may have been received (%s)", async outcome => {
+  let answer!: () => void;
+  const waiting = new Promise<void>(done => { answer = done; });
+  behavior.submit = [async () => {
+    await waiting;
+    return outcome === "no answer" ? refuse("Timeout", {}, "no answer")
+      : outcome === "refused" ? refuse("NotSent", { reason: "pool_full", refusal: "pool_full" })
+      : Promise.resolve({ id: "x", broadcast: true });
+  }];
+  await reachReview();
+  fireEvent.click(screen.getByRole("button", { name: "Sign and send" }));
+  await waitFor(() => expect(named("id_signed_submit")).toHaveLength(1));
+  // The page is left before the relay has answered, and opened again.
+  cleanup(); clearSendForm();
+  await reachReview();
+  expect(screen.getByRole("alert").textContent).toContain(MAY_HAVE_BEEN_RECEIVED);
+  expect(unresolvedSend(OWN, CHAIN)).toBeDefined();
+  await act(async () => { answer(); await waiting; });
+  if (outcome === "no answer") expect(unresolvedSend(OWN, CHAIN)).toBeDefined();
+  else await waitFor(() => expect(unresolvedSend(OWN, CHAIN)).toBeUndefined());
+  expect(named("id_signed_submit")).toHaveLength(1);
+});
+
+test("a refused payment puts back an earlier one that is still in question", async () => {
+  const EARLIER = "e".repeat(64);
+  holdUnresolved(OWN, EARLIER, CHAIN);
+  behavior.submit = [() => refuse("NotSent", { reason: "pool_full", refusal: "pool_full" })];
+  await reachReview();
+  fireEvent.click(screen.getByRole("button", { name: "Sign and send" }));
+  await waitFor(() => expect(named("id_signed_submit")).toHaveLength(1));
+  await waitFor(() => expect(unresolvedSend(OWN, CHAIN)).toBe(EARLIER));
+});
+
 function namedSend(resolveName = vi.fn(async (_name: string): Promise<string | null> => FIRST)) {
   const props = sendProps();
   const view = render(<PqSendFlow {...props} operations={{ ...props.operations, resolveName }} />);

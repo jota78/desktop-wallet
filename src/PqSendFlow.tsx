@@ -483,6 +483,10 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
   async function sendSigned(id: string, from: Review) {
     const handle = signed.current;
     if (handle === null || !link.current) return;
+    // Kept before the request, as the shared session does (transferSession.ts): a Send page opened while the answer
+    // is awaited says that this transaction may have been received.
+    const earlier = unresolvedSend(selected!.address, chain);
+    holdUnresolved(selected!.address, id, chain);
     setStatus("Sending to the network…");
     try {
       await submitSigned(handle);
@@ -493,6 +497,10 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
       setTxState({ kind: "waiting" });
       void onChanged().catch(() => undefined);
     } catch (reason) {
+      if (!sendWasAdmitted(reason) && !sendOutcomeUnknown(reason) && unresolvedSend(selected!.address, chain) === id) {
+        // Refused: this one is not in question, an earlier send that got no answer still is.
+        if (earlier === undefined) settleUnresolved(selected!.address, id, chain); else holdUnresolved(selected!.address, earlier, chain);
+      }
       if (sendWasAdmitted(reason)) {
         // The node already holds this very transaction (in its waiting list or in a block): it was admitted.
         await releaseSigned(handle); signed.current = null;
@@ -507,8 +515,6 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         await dropReview(null);
         // A refusal of the nonce can be the answer to an earlier try that was admitted: the uncertainty stays.
         const maybeSent = unknown || sendOutcomeUnknown(reason);
-        // Only a try that got no answer is kept; a refusal that is final for this transaction leaves the send the wallet was tracking where it is.
-        if (sendOutcomeUnknown(reason)) holdUnresolved(selected!.address, id, chain);
         setUnknown(maybeSent);
         setError(keepUncertainty(pqErrorText(reason, "The network did not take the transaction.", symbol), maybeSent));
       } else {
@@ -516,7 +522,6 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         // not come may follow an admission, so the screen then says to look at the activity.
         // A later failed try never erases that an earlier one got no answer: the uncertainty stays until it is settled.
         const stillUnknown = unknown || sendOutcomeUnknown(reason);
-        if (sendOutcomeUnknown(reason)) holdUnresolved(selected!.address, id, chain);
         setKept(true); setUnknown(stillUnknown);
         setError(keepUncertainty(pqErrorText(reason, "The transaction could not be sent.", symbol), unknown));
       }
