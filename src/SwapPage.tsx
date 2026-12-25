@@ -13,6 +13,7 @@ import { closeLink, openLink, previewChainProblem, readDraft, releaseDraft } fro
 import type { PqLink, TrustedChain } from "./shared/wallet-ops/pqSend";
 import { offerExpiryProblem, parseOfferSummary, ROOT_ASSET_ID, rootRef, swapTakerRequest, type AssetRef, type OfferSummary } from "./assetOps";
 import { readAccountRecord, readAssetInfo, requireNoPending } from "./chainReads";
+import { useLegacyUnlock } from "./legacyUnlock";
 import { pqErrorText } from "./pqKeys";
 import { refuseOfferShort } from "./requestGuards";
 import { AssetSelect, Confirm, Facts, Field, Loading, Memo, Note, RequestFlow, Section, Unavailable, useHeldAssets, useRelease, type DataProps } from "./requestKit";
@@ -102,6 +103,7 @@ function MakeOffer(props: DataProps) {
   const [file, setFile] = useState("");
   const [copied, setCopied] = useState("");
   const [lookAlikeSeen, setLookAlikeSeen] = useState(false);
+  const legacy = useLegacyUnlock(operations, props.walletName);
   const held = useRef<{ draft: number | null; link: number | null }>({ draft: null, link: null });
 
   async function dispose() {
@@ -143,7 +145,7 @@ function MakeOffer(props: DataProps) {
     setBusy(true); setProblem("");
     try {
       operations.requireIdentity();
-      if (!operations.isUnlocked()) await operations.unlock(() => true);
+      if (!operations.isUnlocked()) await legacy.open(() => true);
       const pin = operations.pin();
       if (pin === null) throw new Error("This network's chain is not confirmed yet. Confirm the network first.");
       if (!isId(wantId)) throw new Error("Choose the asset you want, or enter its id (64 digits, 0 to 9 and a to f).");
@@ -275,6 +277,7 @@ function MakeOffer(props: DataProps) {
       <Field label="Expiry block" value={expiry} onChange={setExpiry} inputMode="numeric" maxLength={10} />
       <Note>The expiry block is the first block that excludes the offer; the last block a taker can fill it is one block earlier. {props.height !== undefined ? `Current block: ${props.height.toLocaleString("en")}. ` : "Current block height is unavailable until the network syncs. "}{release ? `A block takes ${release.blockTime} seconds. ` : ""}This offer uses your account’s current transaction number. Sending another transaction from this account cancels it.</Note>
       {problem && <p className="flow-error" role="alert">{operationMessage(problem, props.privateMode)}</p>}
+      {legacy.field}
       <button className="button button-primary" type="submit" disabled={busy || giveAmount.trim() === "" || wantAmount.trim() === "" || expiry.trim() === "" || (wantPick === OTHER && wantOther.trim() === "")}>{busy ? "Working…" : "Review the offer"}</button>
     </form>
   </Section>;

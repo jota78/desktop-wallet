@@ -2,13 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Flow } from "./Flow";
 import { subscribeLocks } from "./keys";
+import { needsPreviousPassword, useLegacyUnlock } from "./legacyUnlock";
 import { useOnLock } from "./onLock";
-import { pqKeyFor, type PqKey } from "./pqKeys";
+import { pqErrorText, pqKeyFor, type PqKey } from "./pqKeys";
 import type { AccountOperations } from "./walletOperations";
 
 const ORIGIN = "https://validators.iceroot.com";
 const TESTNET_GENESIS = "355df584875be7a1f2d5c581afc3e6cb161e70fc9ea114922336139c16a9f454";
 const STEPS = [{ id: "message", title: "Sign-in message" }, { id: "review", title: "Review" }, { id: "signature", title: "Signature" }];
+const CLOSED = "Unlock your signing wallet on IceRoot Testnet and try again.";
 const EXPIRED = "This request expired. Get a new message in the original portal tab.";
 
 type Review = { message: string; code: string; expiry: string; deadline: number };
@@ -70,6 +72,7 @@ export function PortalSignIn({ operations, onExit }: { operations: AccountOperat
   const [matches, setMatches] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const legacy = useLegacyUnlock(operations, operations.wallet().name);
   const active = useRef(false);
   const pending = useRef(false);
   const exit = useRef(onExit);
@@ -83,17 +86,19 @@ export function PortalSignIn({ operations, onExit }: { operations: AccountOperat
     return () => { active.current = false; stop(); };
   }, []);
 
+  async function start(open: () => boolean) {
+    setError("");
+    try {
+      if (!operations.isUnlocked()) await legacy.open(() => active.current && open());
+      if (active.current && open()) setKey(heldKey(operations));
+    } catch (reason) {
+      if (active.current && open()) setError(legacy.needed || needsPreviousPassword(reason) ? pqErrorText(reason, CLOSED) : CLOSED);
+    }
+  }
+
   useEffect(() => {
     let open = true;
-    async function start() {
-      try {
-        if (!operations.isUnlocked()) await operations.unlock(() => active.current && open);
-        if (active.current && open) setKey(heldKey(operations));
-      } catch {
-        if (active.current && open) setError("Unlock your signing wallet on IceRoot Testnet and try again.");
-      }
-    }
-    if (!key) void start();
+    if (!key) void start(() => open);
     return () => { open = false; };
   }, [operations, key]);
 
@@ -140,6 +145,10 @@ export function PortalSignIn({ operations, onExit }: { operations: AccountOperat
     onExit={busy ? undefined : onExit} exitLabel={signature ? "Done" : "Cancel"}>
     <div className="portal-sign-in">
       {error && <p role="alert">{error}</p>}
+      {!key && legacy.field && <form className="flow-form" onSubmit={event => { event.preventDefault(); void start(() => true); }}>
+        {legacy.field}
+        <button type="submit" className="button button-primary">Open the wallet</button>
+      </form>}
       {!key && !error && <p role="status">Opening the selected wallet…</p>}
       {key && !review && <>
         <p>Open <strong>{ORIGIN}/login</strong> in your browser. Choose <strong>Sign in with Desktop Wallet</strong> and paste this public key. Never enter your recovery phrase on a website.</p>

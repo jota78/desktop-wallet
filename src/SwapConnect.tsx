@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { subscribeLocks } from "./keys";
+import { useLegacyUnlock } from "./legacyUnlock";
+import { pqErrorText } from "./pqKeys";
 import { Confirm, Facts, Note, Section, type DataProps } from "./requestKit";
 import { LOOK_ALIKE_CONFIRM, lookAlikeWarning, valueText } from "./shared/wallet-ops/assetText";
 import { exactAmount } from "./shared/wallet-ops/pqOperations";
@@ -68,7 +70,7 @@ function LastTake({ operations, receipt }: Pick<DataProps, "operations"> & { rec
 
 const action = { connectSwap: "Connect", signSwapOffer: "Sign offer", takeSwapOffer: "Take offer" };
 
-export function SwapConnect({ operations, onChanged, onExit }: DataProps) {
+export function SwapConnect({ operations, walletName, onChanged, onExit }: DataProps) {
   const [session] = useState(() => new SwapSession());
   const [link, setLink] = useState("");
   const [review, setReview] = useState<Review | null>(null);
@@ -78,6 +80,7 @@ export function SwapConnect({ operations, onChanged, onExit }: DataProps) {
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
   const [receipt, setReceipt] = useState<SwapReceipt | null>(null);
+  const legacy = useLegacyUnlock(operations, walletName);
   const epoch = useRef(0);
   const working = useRef(false);
   const heading = useRef<HTMLParagraphElement>(null);
@@ -133,7 +136,11 @@ export function SwapConnect({ operations, onChanged, onExit }: DataProps) {
     setLink("");
     try {
       requireSwapNetwork(operations);
-      if (!operations.isUnlocked()) await operations.unlock(job.active);
+      if (!operations.isUnlocked()) try { await legacy.open(job.active); } catch (reason) {
+        // The one-use link was not opened yet: it stays, so the holder only adds the password.
+        if (job.active()) setLink(link);
+        throw new SwapRefusal(pqErrorText(reason, "The signing wallet could not be opened."));
+      }
       job.check();
       const request = await session.open(link, account);
       job.check();
@@ -234,6 +241,7 @@ export function SwapConnect({ operations, onChanged, onExit }: DataProps) {
               setProblem(pasted.length > 256 ? "Use the short Desktop link from Swap." : "");
             }} />
         </label>
+        {legacy.field}
         <Note>Never share this private link or enter your recovery words on Swap. Paste a new link here for each action.</Note>
         <div className="flow-actions">
           {session.connected && <button type="button" className="button button-secondary" onClick={disconnect} disabled={busy}>Disconnect</button>}

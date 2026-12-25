@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CircleAlert, Coins, Copy, FileKey2, Globe2, Info, ScanEye, SlidersHorizontal, Tag, WalletMinimal } from "lucide-react";
 import { afterPaint } from "./afterPaint";
+import { useLegacyUnlock } from "./legacyUnlock";
 import { PortalSignIn } from "./PortalSignIn";
 import { Flow } from "./Flow";
 import { lockCount, subscribeLocks } from "./keys";
@@ -232,6 +233,7 @@ function ValidatorPane({ operations, walletName, address, action, heldName, onEx
   const [opening, setOpening] = useState(false);
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState("");
+  const legacy = useLegacyUnlock(operations, walletName);
   const starting = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -259,7 +261,7 @@ function ValidatorPane({ operations, walletName, address, action, heldName, onEx
         setOpening(true);
         await afterPaint();
         if (signal.aborted) return;
-        await operations.unlock(() => !signal.aborted);
+        await legacy.open(() => !signal.aborted);
       }
       if (signal.aborted) return;
       if (registering) await session.prepareRegistration({ name: heldName === null ? typed : null, heldName, passphrase, again });
@@ -328,6 +330,7 @@ function ValidatorPane({ operations, walletName, address, action, heldName, onEx
             </>}
         </> : <p className="flow-note">{TITLES[action]}. The next screen shows exactly what you sign. Nothing is sent before you confirm.</p>}
         {locked && !operations.isUnlocked() && <p className="flow-note" role="status">{LOCKED_NOTICE}</p>}
+        {legacy.field}
         <button className="button button-primary" type="submit" disabled={!ready}>Review transaction</button>
       </fieldset>
     </form>}
