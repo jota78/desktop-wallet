@@ -58,6 +58,10 @@ Keep the original download names. Check that your installer is listed as `OK`. I
 > WEBKIT_DISABLE_DMABUF_RENDERER=1 APPIMAGE_EXTRACT_AND_RUN=1 ./IceRoot.Wallet_*.AppImage
 > ```
 
+### Update Or Uninstall
+
+Your wallets are not part of the program. An update keeps them, and so does an uninstall, with one exception on Windows: the uninstaller has a box **Delete the application data**. It deletes every profile, contact and encrypted keystore of this Windows user, and only the recovery phrases bring the wallets back. The same box appears during an update when the installer uninstalls the older version first. Leave it empty if you want to keep your wallets.
+
 ---
 
 ## Validator portal sign-in
