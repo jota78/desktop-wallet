@@ -1268,6 +1268,56 @@ test.each(["sending", "sent", "unanswered"] as const)("an asset transfer that is
   expect(made.command.mock.calls.filter(([name]) => name === "id_signed_submit")).toHaveLength(1);
 });
 
+test("a signed swap offer stays on the page through a failed read", async () => {
+  const [held] = recordedAddresses();
+  const asset = { id: "a".repeat(64), symbol: "GOLD", decimals: 2, balance: 1205n };
+  const block = { index: 40, hash: "b".repeat(64) };
+  const made = testOperationScreen({ kind: "transfer", operation: { asset: asset.id, outputs: [{ address: held, amount: "1200" }] } });
+  const plugin = made.command.getMockImplementation()!;
+  let terms: Record<string, unknown> = {};
+  made.command.mockImplementation(async (name, args) => {
+    const offer = { kind: "offer", id: "ef".repeat(32), maker: held, ...terms, chainId: validatorPin.chainId, genesisHash: validatorPin.genesisHash, network: "devnet" };
+    if (name === "id_draft_offer") { terms = JSON.parse(String(args!["terms"])); return { draft: 7, preview: JSON.stringify({ ...offer, ...terms }) }; }
+    if (name === "id_offer_sign") return { offer: "SIGNED-OFFER-FILE" } as never;
+    if (name === "id_offer_read") return JSON.stringify({ ...offer, complete: true });
+    return plugin(name, args);
+  });
+  const routes: Record<string, unknown> = {
+    "/network/configuration": { epoch_unix: 1_700_000_000, seedbed: { assets: true, time_locks: true, htlc: true, swaps: true }, milestone: { blockTime: 8 } },
+    "/account/details": { address: held, nonce: "1", mempool_nonce: "1", block_identifier: block, authentication: { state: "none" } },
+    "/account/locks": { locks: [] },
+  };
+  const reader = {
+    target: { relay: "relay", indexer: "indexer" }, account: async () => ({ balance: 5n * 10n ** 18n }), assetBalances: async () => [asset],
+    status: async () => ({ height: block.index, hash: block.hash, timestampMs: 1, synced: true, chainId: validatorPin.chainId, genesisHash: validatorPin.genesisHash }),
+    post: async (_base: string, route: string) => routes[route],
+  };
+  made.props.operations.assetBalances.mockResolvedValue([asset]);
+  const operations = {
+    ...made.props.operations, platform: { command: made.command, lockSettled: vi.fn() }, read: async (query: (from: never) => Promise<unknown>) => query(reader as never),
+    wallet: () => ({ id: "held", address: held }), addressCheck: () => null, pin: () => validatorPin, peers: () => [],
+    signingKey: async () => 2, profileId: "profile", hrp: () => "tice",
+  };
+  operationsOf.fake = () => operations;
+  const node = await heldProfileOnSwitchableNode();
+  const detail = await chooseFromWallets("Main");
+  fireEvent.click(detail.getByRole("button", { name: "More wallet actions" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Swap" }).at(-1)!);
+  fireEvent.click(await screen.findByRole("button", { name: "Make an offer" }));
+  await screen.findAllByRole("option", { name: /^GOLD/ });
+  fireEvent.change(screen.getByLabelText(/^Amount you give/), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("You want"), { target: { value: asset.id } });
+  fireEvent.change(screen.getByLabelText("Amount you want"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Expiry block"), { target: { value: "400" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review the offer" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign the offer" }));
+  await screen.findByDisplayValue("SIGNED-OFFER-FILE");
+  await node.fail();
+  expect(screen.getByDisplayValue("SIGNED-OFFER-FILE")).toBeTruthy();
+  await nodeBack(node);
+  expect(screen.getByDisplayValue("SIGNED-OFFER-FILE")).toBeTruthy();
+});
+
 test("a validator registration's result, with the names of its key files, stays on the page through a failed read", async () => {
   const [held] = recordedAddresses();
   const { platform } = validatorPlatform({ network: "testnet" });

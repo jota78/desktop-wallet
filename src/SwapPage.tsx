@@ -3,6 +3,7 @@
 // first cancels it. A taker pastes an offer file, reads what it says, and signs the swap that takes it, which moves both
 // sides in one step. The plugin builds, previews and signs both; this page checks every preview against the form.
 
+import { useOnLock } from "./onLock";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Copy, FilePenLine, FileSearch, Link2 } from "lucide-react";
 import { SwapConnect } from "./SwapConnect";
@@ -103,6 +104,8 @@ function MakeOffer(props: DataProps) {
   const [copied, setCopied] = useState("");
   const [lookAlikeSeen, setLookAlikeSeen] = useState(false);
   const held = useRef<{ draft: number | null; link: number | null }>({ draft: null, link: null });
+  // The signed offer exists only on this screen: a connection check must not close it.
+  const askNow = useOnLock(file ? "keep" : "stay");
 
   async function dispose() {
     const { draft, link } = held.current;
@@ -190,6 +193,7 @@ function MakeOffer(props: DataProps) {
       const liveHeight = await readLiveHeight();
       const expiryProblem = offerExpiryProblem(String(current.terms.expiryHeight), liveHeight);
       if (expiryProblem) throw new Error(expiryProblem);
+      askNow("keep");
       const made = await operations.platform.command<{ offer: string }>("id_offer_sign", { draft: current.draft, carryKey: current.carry });
       // The draft is spent. The file must read as the offer that was shown.
       held.current.draft = null;
@@ -201,7 +205,7 @@ function MakeOffer(props: DataProps) {
       setFile(made.offer);
       setReview(null);
       await dispose();
-    } catch (reason) { await dispose(); setReview(null); setProblem(pqErrorText(reason, "The offer could not be signed.")); } finally { setBusy(false); }
+    } catch (reason) { askNow("stay"); await dispose(); setReview(null); setProblem(pqErrorText(reason, "The offer could not be signed.")); } finally { setBusy(false); }
   }
 
   if (file) {
