@@ -50,8 +50,21 @@ test("reads a funded account: its ROOT balance, nonce and details", async () => 
   expect(account.balance > 0n).toBe(true);
   expect(account).toMatchObject({ exists: true, nonce: 2n, pendingNonce: 2n, authentication: { state: "key" } });
   expect(account.authentication?.keyId).toMatch(/^[0-9a-f]{64}$/);
-  expect(calls.filter(call => call.route.startsWith("/account")).map(call => [call.base, call.route])).toEqual([[RELAY_BASE, "/account/balance"], [RELAY_BASE, "/account/details"]]);
+  expect(calls.filter(call => call.route.startsWith("/account")).map(call => [call.base, call.route])).toEqual([[RELAY_BASE, "/account/details"], [RELAY_BASE, "/account/balance"]]);
   expect(calls.at(-1)?.body["account_identifier"]).toEqual({ address: FUNDED_ADDRESS });
+});
+
+test("details that carry the balances answer an account with one request", async () => {
+  const { block_identifier, balances } = RECORDED.balance;
+  const { post, calls } = replay({ "/account/details": { ...RECORDED.details, block_identifier, balances } });
+  const reader = new HeartwoodReader(target, post);
+  await reader.configuration();
+  const account = await reader.account(FUNDED_ADDRESS);
+  const { post: both } = replay();
+  const before = new HeartwoodReader(target, both);
+  await before.configuration();
+  expect(account).toEqual(await before.account(FUNDED_ADDRESS));
+  expect(calls.filter(call => call.route.startsWith("/account")).map(call => call.route)).toEqual(["/account/details"]);
 });
 
 test("a single account balance must fit in u128 even when returned in parts", async () => {

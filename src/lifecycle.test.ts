@@ -1,15 +1,16 @@
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import type { Network, WatchEvent } from "./chainTypes";
 import { NetworkMismatch } from "./iceRootErrors";
 import { ChainError, type Post } from "./heartwood";
 import { openHeartwood } from "./heartwoodNetwork";
 import { NodeUnavailable, RateLimited, Timeout } from "./test/chainErrors";
-import { connectProfile, followWallets, identityChecked, identitySettled, keepConnecting, newestOnly, reconnectDelay, retriesConnect, startInactivityLock } from "./lifecycle";
+import { connectProfile, followWallets, identityChecked, identitySettled, keepConnecting, newestOnly, readPause, reconnectDelay, retriesConnect, startInactivityLock } from "./lifecycle";
 import { anyOpen, lockAll, lockCount } from "./keys";
 import { holdKey } from "./test/openKey";
 import { LOCK_MINUTES, lockMs } from "./autoLock";
 import { changedIdentity, defaultNetwork } from "./network";
 import type { WalletData } from "./walletData";
+import { addressFor } from "./test/addresses";
 import { INDEXER, MORE_ADDRESSES, RELAY, blockEvent, recordedAddresses, recordedNetwork, recordedPost, switchableNetwork } from "./test/replay";
 
 // `openNetwork` connects through the page's fetch; here it connects to the recorded devnet, after
@@ -240,6 +241,55 @@ test("keeps at most one wallet read in flight and one waiting, however many bloc
   expect(onData.mock.lastCall?.[0].wallets).toHaveLength(12);
   expect(onError).not.toHaveBeenCalled();
   stop();
+});
+
+test("reads at every block while all wallets fit in what a relay allows, and as often as fits above that", () => {
+  for (const count of [1, 2, 10, 16]) expect(readPause(count, 8), `${count} wallets`).toBe(0);
+  for (const count of [17, 18, 20, 30, 50, 65]) {
+    const pause = readPause(count, 8);
+    expect(pause, `${count} wallets`).toBeGreaterThan(0);
+    // Two requests for each wallet, as often as the pause lets them.
+    expect(60_000 / pause * 2 * count, `${count} wallets`).toBeLessThanOrEqual(260);
+  }
+  // A profile holds up to 100 wallets: one read a minute, 200 requests.
+  expect(readPause(100, 8)).toBe(60_000);
+});
+
+test("with many wallets a block inside the pause waits for its end, and a refresh does not", async () => {
+  const { net: followed, requests } = await recordedNetwork();
+  let report: ((event: WatchEvent) => void) | undefined;
+  vi.spyOn(followed, "watch").mockImplementation((_filter, handler) => { report = handler; return () => {}; });
+  // Only the number of different addresses counts: 100 wallets, one read a minute.
+  const addresses = Array.from({ length: 100 }, (_, index) => addressFor(`many ${index}`));
+  const reads = () => requests.filter(request => request === `POST /account/details ${addresses[0]}`).length;
+  const onData = vi.fn();
+  const onError = vi.fn();
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { refresh, stop } = followWallets(followed, addresses.map((address, index) => ({ id: `w${index}`, name: `W${index}`, address })), { onData, onError });
+  await vi.advanceTimersByTimeAsync(1_000);
+  const first = reads();
+  expect(first).toBeGreaterThan(0);
+
+  for (let block = 0; block < 6; block += 1) { report!(blockEvent()); await vi.advanceTimersByTimeAsync(8_000); }
+  expect(reads()).toBe(first);
+  await refresh();
+  expect(reads()).toBe(first + 1);
+  // The last block of the pause is read when the pause ends, without another block.
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(reads()).toBe(first + 2);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(reads()).toBe(first + 2);
+
+  // Nothing is read after the wallets are no longer followed.
+  report!(blockEvent());
+  await vi.advanceTimersByTimeAsync(1_000);
+  const last = reads();
+  report!(blockEvent());
+  stop();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(reads()).toBe(last);
+  expect(onError).not.toHaveBeenCalled();
 });
 
 test("takes a block's height from the watch, and asks the node for it on the first read and on refresh", async () => {

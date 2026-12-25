@@ -218,6 +218,17 @@ async function checkIdentity(net: Network): Promise<void> {
   if (!failures.changed) for (const wait of failures.waiting.splice(0)) wait.pass();
 }
 
+/** The requests for wallets that the blocks may cause in a minute, of the 300 a relay takes from a client by default. */
+const WALLET_REQUESTS_PER_MINUTE = 260;
+/**
+ * The shortest time between two reads for blocks, in ms: none while `count` wallets, two requests each at most, can be
+ * read at every block. One read a minute is always made.
+ */
+export function readPause(count: number, blockTime: number): number {
+  const reads = Math.max(1, Math.floor(WALLET_REQUESTS_PER_MINUTE / (2 * Math.max(1, count))));
+  return reads * blockTime >= 60 ? 0 : 60_000 / reads;
+}
+
 /** Wallets followed by `followWallets`. */
 export type FollowedWallets = {
   /**
@@ -301,15 +312,28 @@ export function followWallets(net: Network, refs: readonly WalletRef[], handlers
     queued ??= running.then(() => { queued = null; return reload(queuedAfterWatch); });
     return queued;
   };
+  // A profile with many wallets is not read again at every block: its reads would use up what a relay allows a client,
+  // and each refused read takes every wallet off the screen. The last block of a pause is read when the pause ends.
+  const pause = readPause(new Set(refs.map(ref => ref.address)).size, net.configuration.blockTime);
+  let lastRead = performance.now();
+  let later: ReturnType<typeof setTimeout> | undefined;
+  const onBlock = () => {
+    const wait = lastRead + pause - performance.now();
+    if (wait > 0) { later ??= setTimeout(onBlock, wait); return; }
+    clearTimeout(later);
+    later = undefined;
+    lastRead = performance.now();
+    void reload(true);
+  };
   void reload();
   const unwatch = net.watch({}, (event) => {
-    if (event.type === "block") void reload(true);
+    if (event.type === "block") onBlock();
     if (event.type === "error") {
       countFailure(net, event.error);
       failed(event.error, "Could not read the network");
     }
   });
-  return { refresh: () => reload(), stop: () => { stopped = true; clearTimeout(next); reads.stop(); unwatch(); } };
+  return { refresh: () => reload(), stop: () => { stopped = true; clearTimeout(next); clearTimeout(later); reads.stop(); unwatch(); } };
 }
 
 export type LockReason = "idle" | "system" | "pagehide";

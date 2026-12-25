@@ -438,7 +438,9 @@ export class HeartwoodReader {
   /** The balance, nonce and details of `address`. An address the chain has not seen is an empty account. */
   async account(address: string): Promise<AccountState> {
     const identifier = { account_identifier: { address } };
-    const balance = await this.#ask(this.target.relay, "/account/balance", identifier);
+    const details = await this.#ask(this.target.relay, "/account/details", identifier);
+    // Where the asset layer is in force the details carry the balances: one request for each wallet and block, not two.
+    const balance = Array.isArray(details["balances"]) ? details : await this.#ask(this.target.relay, "/account/balance", identifier);
     const stamp = blockIdentifier(balance["block_identifier"], "block_identifier");
     let total = 0n;
     for (const entry of list(balance["balances"], "balances")) {
@@ -447,7 +449,6 @@ export class HeartwoodReader {
       if (total > MAX_UNITS) bad("balances");
     }
     const metadata = isRecord(balance["metadata"]) ? balance["metadata"] : {};
-    const details = await this.#ask(this.target.relay, "/account/details", identifier);
     const authentication = isRecord(details["authentication"]) ? details["authentication"] : null;
     const rawVote = Array.isArray(details["vote"]) ? details["vote"] : [];
     const vote: { validator: string; basisPoints: number }[] = [];
