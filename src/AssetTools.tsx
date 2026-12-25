@@ -98,12 +98,12 @@ export function CreateAsset({ onManageAsset, ...props }: DataProps & { onManageA
 }
 
 function usePagedAssets(
-  props: Pick<DataProps, "operations">,
+  props: Pick<DataProps, "operations" | "height">,
   deps: readonly unknown[],
   load: (from: number) => Promise<AssetListPage | { readonly supported: false }>,
   failure: string,
 ) {
-  const first = useChain(props.operations, deps, () => load(0), failure);
+  const first = useChain(props.operations, deps, () => load(0), failure, props.height);
   const [more, setMore] = useState<AssetListPage | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -155,7 +155,7 @@ function AssetAuthorityList({
 export function MyAssets({ onOpen, onExit, ...props }: DataProps & { onOpen: (id: string) => void }) {
   const listId = useId();
   const address = props.operations.wallet().address;
-  const deps = [address, props.height, props.revision];
+  const deps = [address, props.revision];
   const created = usePagedAssets(props, deps, from => props.operations.read(reader => readCreatedAssetsFrom(reader, address, from)), "The issuance history for this wallet could not be read.");
   const loadAuthority = (role: AuthorityRoleFilter) => (from: number) => props.operations.read(reader => readAuthorityAssetsFrom(reader, address, role, from));
   const held = usePagedAssets(props, deps, loadAuthority("holder"), "Held asset authorities could not be read.");
@@ -193,7 +193,7 @@ type Manage = { kind: "home" } | { kind: "document" } | { kind: "authority"; act
 export function ManageAsset({ id, onExit, ...props }: DataProps & { id: string }) {
   const [step, setStep] = useState<Manage>({ kind: "home" });
   const [refresh, setRefresh] = useState(0);
-  const { data, error } = useChain(props.operations, [id, props.height, props.revision, refresh], reader => readAssetInfo(reader, id), "This asset could not be read.");
+  const { data, error } = useChain(props.operations, [id, props.revision, refresh], reader => readAssetInfo(reader, id), "This asset could not be read.", props.height);
   if (!data) return <Section title="Asset" onExit={onExit}><Loading error={error} /></Section>;
   const done = () => { setStep({ kind: "home" }); setRefresh(value => value + 1); };
   if (step.kind === "document") return <DocumentFlow {...props} info={data} onExit={done} />;

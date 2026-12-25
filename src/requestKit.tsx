@@ -3,8 +3,8 @@
 // reads these pages need from the confirmed node, and the form fields. Nothing here signs: a draft is built natively,
 // and the review states what it signs.
 
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { errorText } from "./network";
+import { useCallback, useId, type ReactNode } from "react";
+import { useOperationRead } from "./useOperationRead";
 import { useFlowReturn } from "./HeaderNavigation";
 import { ROOT_REF, rootRef, shownAsset, type AssetRef } from "./assetOps";
 import { readRelease, type AssetRelease } from "./chainReads";
@@ -22,20 +22,17 @@ import "./wallet-operations.css";
 /** What a page of this kind needs: the wallet's operations, the chain's height and a counter that asks for a fresh read. */
 export type DataProps = Omit<OperationScreenProps, "operations"> & { operations: AccountOperations; height?: bigint; revision?: number };
 
-/** Runs a read on the confirmed node when the page shows and when the chain moves; answers its data or the sentence of its failure. */
-export function useChain<T>(operations: Pick<AccountOperations, "read">, deps: readonly unknown[], load: (reader: HeartwoodReader) => Promise<T>, failure: string) {
-  const [state, setState] = useState<{ data: T | null; error: string }>({ data: null, error: "" });
-  useEffect(() => {
-    let active = true;
-    operations.read(load).then(
-      data => { if (active) setState({ data, error: "" }); },
-      reason => { if (active) setState(before => ({ ...before, error: errorText(reason, failure) })); },
-    );
-    return () => { active = false; };
-    // The load is a closure over what `deps` names.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [operations, ...deps]);
-  return state;
+/**
+ * Runs a read on the confirmed node when the page shows and again when the chain moves to another `height`; answers its data or
+ * the sentence of its failure. A change of `deps` drops the read under way. A new block does not: it asks for one more read
+ * after it, so a read that takes longer than a block still shows what it found.
+ */
+export function useChain<T>(operations: Pick<AccountOperations, "read">, deps: readonly unknown[], load: (reader: HeartwoodReader) => Promise<T>, failure: string, height?: bigint) {
+  // The load is a closure over what `deps` names.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const read = useCallback(() => operations.read(load), [operations, ...deps]);
+  const { value, error } = useOperationRead(read, failure, height);
+  return { data: value, error };
 }
 
 /** The asset release's facts of the network (the clock the time locks count by, the minimums, what is switched on). */
@@ -48,7 +45,7 @@ export type HeldAsset = AssetRef & { readonly balance: bigint | null };
 
 /** The network's own coin (written with its ticker) and every native asset this account holds, for a picker. */
 export function useHeldAssets(props: Pick<DataProps, "operations" | "height" | "revision">): { assets: readonly HeldAsset[]; error: string } {
-  const { data, error } = useChain(props.operations, [props.height, props.revision], reader => reader.assetBalances(props.operations.wallet().address), copy.assetsError);
+  const { data, error } = useChain(props.operations, [props.revision], reader => reader.assetBalances(props.operations.wallet().address), copy.assetsError, props.height);
   const { ticker } = props.operations;
   return { assets: [{ ...rootRef(ticker), balance: null }, ...(data ?? []).map(item => ({ ...shownAsset({ id: item.id, symbol: item.symbol, decimals: item.decimals }, ticker), balance: item.balance }))], error };
 }
@@ -63,7 +60,7 @@ export function RequestFlow({ title, form, ready, make, recipients, sentSummary,
   sentAction?: (sent: { readonly id: string; readonly after?: readonly ReviewRow[] }) => ReactNode; children: ReactNode;
 }) {
   const address = props.operations.wallet().address;
-  const { data: balance } = useChain(props.operations, [props.height, props.revision], reader => reader.account(address).then(state => state.balance), "");
+  const { data: balance } = useChain(props.operations, [props.revision], reader => reader.account(address).then(state => state.balance), "", props.height);
   const names = recipients?.named ? recipients : undefined;
   return <WalletOperationFlow {...props} title={title} recipientNames={names}
     form={{ kind: "request", key: JSON.stringify(form), make: entries => guarded(make(names ? entries : recipients?.payments ?? []), props.operations.read, address) }}

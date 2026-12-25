@@ -371,6 +371,27 @@ test("selecting another account clears the rows of the previous one at once and 
   locks.mockRestore();
 });
 
+test("a history that takes longer than a block to read is still shown", async () => {
+  const [address] = recordedHistories();
+  const { net } = await recordedNetwork();
+  const forAccount = net.history.forAccount.bind(net.history);
+  const waiting: (() => void)[] = [];
+  const read = vi.spyOn(net.history, "forAccount").mockImplementation(async (...args) => {
+    await new Promise<void>(resolve => { waiting.push(resolve); });
+    return forAccount(...args);
+  });
+  const wallet: WalletReference = { id: "a", name: "First", kind: "watch", address, createdAt: "2026-01-01" };
+  const data = await loadWalletData(net, [wallet]);
+  const at = (height: bigint) => <WalletActivity net={net} data={{ ...data, height }} selectedWalletId="a" onSelectWallet={() => {}} />;
+  const view = render(at(1n));
+  // Three blocks arrive while the first page is on its way: no second read beside it, and its answer counts.
+  for (const height of [2n, 3n, 4n]) await act(async () => { view.rerender(at(height)); });
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => { waiting[0]!(); });
+  expect((await screen.findAllByText(/confirmed in block \d+/)).length).toBeGreaterThan(0);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
 test("the portfolio scope menu hands the focus back to its button on Escape and on a choice, but not on a press elsewhere", async () => {
   const [first, second] = recordedAddresses();
   const { net } = await recordedNetwork();

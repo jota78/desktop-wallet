@@ -679,6 +679,24 @@ test("locks beyond the first 300 are reached with Show more, and the screen says
   expect(screen.queryByRole("button", { name: "Show more locks" })).toBeNull();
 });
 
+test("locks whose read takes longer than a block are still shown", async () => {
+  const made = account({});
+  const reader = lockReader([wireLock({ claimable_now: true })]);
+  const base = reader.post, waiting: (() => void)[] = [];
+  reader.post = async (target: string, route: string, body: Record<string, unknown>) => {
+    if (route === "/account/locks") await new Promise<void>(resolve => { waiting.push(resolve); });
+    return base(target, route, body);
+  };
+  vi.spyOn(made.props.operations, "read").mockImplementation((async (query: (reader: never) => Promise<unknown>) => query(reader as never)) as never);
+  const view = render(<LocksPage {...made.props} height={40n} />);
+  for (const height of [41n, 42n, 43n]) await act(async () => { view.rerender(<LocksPage {...made.props} height={height} />); });
+  expect(waiting).toHaveLength(2);
+  await act(async () => { for (const answer of waiting.splice(0)) answer(); });
+  expect(await screen.findByLabelText(`Claim 5 GOLD from lock ${LOCK.slice(0, 8)}`)).toBeTruthy();
+  // One more read for the three blocks, not three.
+  expect(waiting).toHaveLength(2);
+});
+
 test("a hash lock is taken back only once its expiry is final", async () => {
   lockPage([wireLock({ kind: "htlc", role: "sender" })], { expiry_height: 90, expiry_final: false });
   fireEvent.click(await screen.findByRole("button", { name: `Take back hash lock ${LOCK.slice(0, 8)}` }));

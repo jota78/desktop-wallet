@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type CSSProperties, type ReactNode } from "react";
 import { Activity, ArrowDown, ArrowDownLeft, ArrowRight, ArrowRightLeft, ArrowUp, ArrowUpDown, ArrowUpRight, AtSign,
   BadgeCheck, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleMinus, Coins, Copy, Flame, Globe2, HandCoins, KeyRound, Layers,
   ListFilter, LockKeyhole, LockKeyholeOpen, Search, Server, ShieldCheck, Vote, WalletMinimal } from "lucide-react";
@@ -7,7 +7,6 @@ import type { Network, TxRecord, ValidatorInfo, VoteEntry } from "./chainTypes";
 import { ValidatorBadge } from "./ValidatorBadge";
 import { WalletIcon } from "./WalletIcon";
 import { IceLandscape } from "./Illustrations";
-import { errorText } from "./network";
 import { accountDetails, heartwoodOf, recordAsset, recordCredit, recordFinality } from "./heartwoodNetwork";
 import { lookAlikeWarning, NATIVE_ASSET_ID, valueText } from "./shared/wallet-ops/assetText";
 import { exactAmount } from "./shared/wallet-ops/pqOperations";
@@ -457,41 +456,32 @@ export function WalletActivity(props: WalletPageProps & { compact?: boolean; emb
   </section>;
 }
 
+const NO_WORDS: ReadonlyMap<string, ActivityRow> = new Map();
+
 function ActivityRows(props: WalletPageProps & { address: string | undefined; compact?: boolean; embedded?: boolean; onManageAsset?: (id: string) => void }) {
   const { address } = props;
   const [page, setPage] = useState(1);
-  const [loaded, setLoaded] = useState<{ page: number; records: readonly TxRecord[]; hasNext: boolean; skipped: number } | null>(null);
-  const [error, setError] = useState("");
-  const current = loaded?.page === page ? loaded : null;
+  // A new block asks for one more read after the one under way (useOperationRead): a page that takes longer than a block to read is still shown.
+  const readHistory = useCallback(async () => ({ page, result: address ? await historyOf(props.net, address, page) : null }), [props.net, address, page]);
+  const history = useOperationRead(readHistory, "The history could not be read", props.data.height, { discardOnError: true });
+  const { error } = history;
+  const current = !error && history.value?.page === page ? history.value.result : null;
   const records = current?.records ?? null;
   const hasNext = current?.hasNext ?? false;
   const skipped = current?.skipped ?? 0;
-  const [retry, setRetry] = useState(0);
   // Every kind of transaction in words (activityRows.ts); the list reads without it.
-  const [words, setWords] = useState<ReadonlyMap<string, ActivityRow>>(() => new Map());
+  const readWords = useCallback(async () => address ? activityRowsOf(props.net, address, page) : new Map<string, ActivityRow>(), [props.net, address, page]);
+  const described = useOperationRead(readWords, "", props.data.height, { discardOnError: true });
+  const words = described.value ?? NO_WORDS;
   // The locks others opened for this address that are not claimed yet: the indexer lists no history of them (activityRows.ts).
   const lockWarning = "Some incoming locks could not be checked. Please try again.";
   const readIncoming = useCallback(async (stopped: () => boolean) => {
     const net = props.net;
     const rows = address && !props.compact && page === 1 ? await incomingLockRows(net, address, 10, stopped) : [];
     return { net, rows };
-  }, [props.net, address, props.compact, page, retry]);
+  }, [props.net, address, props.compact, page]);
   const locks = useOperationRead(readIncoming, lockWarning, props.data.height, { discardOnError: true });
   const incoming = !locks.error && locks.value?.net === props.net ? locks.value.rows : [];
-  useEffect(() => {
-    let cancelled = false;
-    if (address) void activityRowsOf(props.net, address, page).then(rows => { if (!cancelled) setWords(rows); }, () => { if (!cancelled) setWords(new Map()); });
-    return () => { cancelled = true; };
-  }, [props.net, address, props.data.height, page, retry]);
-  useEffect(() => {
-    let cancelled = false; setError("");
-    if (address) {
-      void historyOf(props.net, address, page).then(
-        result => { if (!cancelled) { setLoaded({ page, records: result.records, hasNext: result.hasNext, skipped: result.skipped }); } },
-        reason => { if (!cancelled) { setLoaded(null); setError(errorText(reason, "The history could not be read")); } });
-    }
-    return () => { cancelled = true; };
-  }, [props.net, address, props.data.height, page, retry]);
   const [direction, setDirection] = useState("all");
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -581,7 +571,7 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
         </select></label>
         <button type="button" className="text-link" onClick={clear}>Reset filters</button>
       </div>}
-      {error && <p className="wt-message" role="alert">{error} <button className="text-link" onClick={() => setRetry(retry + 1)}>Retry</button></p>}
+      {error && <p className="wt-message" role="alert">{error} <button className="text-link" onClick={() => { history.retry(); described.retry(); locks.retry(); }}>Retry</button></p>}
       {!error && !records && address && <p className="wt-message" role="status">Reading the history…</p>}
       {!address && <p className="wt-message">Select a wallet to read its activity.</p>}
       {records?.length === 0 && skipped === 0 && (page === 1 ? <div className="wt-welcome">

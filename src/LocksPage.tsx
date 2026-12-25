@@ -57,7 +57,7 @@ export function LocksPage(props: DataProps) {
 function useLockList(props: DataProps, deps: readonly unknown[], role: "sender" | "recipient", failure: string) {
   const address = props.operations.wallet().address;
   const { ticker } = props.operations;
-  const first = useChain(props.operations, deps, reader => readAccountLocksFrom(reader, address, { role }), failure);
+  const first = useChain(props.operations, deps, reader => readAccountLocksFrom(reader, address, { role }), failure, props.height);
   const [more, setMore] = useState<{ locks: AccountLock[]; next: number | null; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -90,7 +90,7 @@ function MoreLocks({ list }: { list: ReturnType<typeof useLockList> }) {
 function LocksHome({ onView, ...props }: DataProps & { onView: (view: View) => void }) {
   const address = props.operations.wallet().address;
   const { ticker } = props.operations;
-  const deps = [address, props.height, props.revision, ticker];
+  const deps = [address, props.revision, ticker];
   const incoming = useLockList(props, deps, "recipient", "The locks you can claim could not be read.");
   const outgoing = useLockList(props, deps, "sender", "The locks you made could not be read.");
   const { release } = useRelease(props.operations);
@@ -367,7 +367,7 @@ function HtlcClaimFlow({ lock, ...props }: DataProps & { lock: AccountLock }) {
 
 function HtlcRefundFlow({ lock, ...props }: DataProps & { lock: AccountLock }) {
   const [memo, setMemo] = useState("");
-  const detail = useChain(props.operations, [lock.id, props.height], reader => readLock(reader, lock.id), "The lock could not be read.");
+  const detail = useChain(props.operations, [lock.id], reader => readLock(reader, lock.id), "The lock could not be read.", props.height);
   const final = detail.data?.expiryFinal;
   return <RequestFlow {...props} title={`Take back a hash lock of ${safe(lock.asset.symbol)}`} form={{ id: lock.id, memo }} ready={final !== false}
     make={() => htlcRefundRequest(props.operations.platform, refOf(lock), lock.id, memo)}>

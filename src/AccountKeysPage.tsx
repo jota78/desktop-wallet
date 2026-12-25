@@ -50,7 +50,7 @@ function KeysHome({ onView, ...props }: DataProps & { onView: (view: View) => vo
   const { operations } = props;
   const wallet = operations.wallet();
   const [tick, setTick] = useState(0);
-  const { data, error } = useChain(operations, [wallet.address, props.height, props.revision, tick], reader => readAccountRecord(reader, wallet.address), "The account could not be read.");
+  const { data, error } = useChain(operations, [wallet.address, props.revision, tick], reader => readAccountRecord(reader, wallet.address), "The account could not be read.", props.height);
   const others = operations.peers().filter(item => item.wallet.id !== wallet.id);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -175,7 +175,7 @@ function RotateFlow({ target, ...props }: DataProps & { target: "account" | "sec
 
 function MultisigFlow(props: DataProps) {
   const self = props.operations.wallet();
-  const { data, error } = useChain(props.operations, [self.address, props.height, props.revision], async reader => {
+  const { data, error } = useChain(props.operations, [self.address, props.revision], async reader => {
     const account = await readAccountRecord(reader, self.address);
     requireMultisigAccount(account);
     const wallets = props.operations.peers().map(item => item.wallet).filter(item => item.publicKey !== undefined);
@@ -186,7 +186,7 @@ function MultisigFlow(props: DataProps) {
         : isAccountKey(account, wallet.address, keyId) ? "This is already a key of this account." : "";
       return { wallet, publicKey, keyId, reason };
     }));
-  }, "The account keys could not be read.");
+  }, "The account keys could not be read.", props.height);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [threshold, setThreshold] = useState(2);
   const [understood, setUnderstood] = useState(false);
