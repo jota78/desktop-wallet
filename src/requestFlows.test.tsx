@@ -10,6 +10,7 @@ import * as keys from "./pqKeys";
 import { LocksPage } from "./LocksPage";
 import { SwapPage } from "./SwapPage";
 import { ShareDeclareFlow, ValidatorUpdateFlow } from "./ValidatorKeyFlows";
+import { ROOT_ASSET_ID } from "./assetOps";
 import { FUNDED_ADDRESS } from "./test/heartwoodReplay";
 import { pin, testOperationScreen, transactionId } from "./test/operationScreen";
 import type { AccountOperations } from "./walletOperations";
@@ -325,6 +326,31 @@ test("the smallest time lock amount follows the chosen asset", async () => {
   expect(await screen.findByText("Each amount must be at least 3 ROOT.")).toBeTruthy();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: GOLD.id } });
   expect(await screen.findByText("Each amount must be at least 3 GOLD.")).toBeTruthy();
+});
+
+test.each([
+  ["Lock until a time", LocksPage, "Asset", "Amount in GOLD"],
+  ["Lock with a hash", LocksPage, "Asset", "Amount in GOLD"],
+  ["Make an offer", SwapPage, "You give", "Amount you give in GOLD"],
+] as const)("%s keeps the asset picked when a block takes the last of it", async (open, Page, list, amount) => {
+  let held = [GOLD];
+  const made = account({}, { reader: { ...lockReader([]), assetBalances: async () => held } });
+  const { rerender } = render(<Page {...made.props} height={40n} />);
+  fireEvent.click(await screen.findByRole("button", { name: open }));
+  const pick = screen.getByLabelText<HTMLSelectElement>(list);
+  await within(pick).findByRole("option", { name: /GOLD/ });
+  fireEvent.change(pick, { target: { value: GOLD.id } });
+  fireEvent.change(screen.getByLabelText(amount), { target: { value: "5" } });
+  held = [];
+  rerender(<Page {...made.props} height={41n} />);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  // Never the amount typed for GOLD under another asset.
+  expect(pick.value).toBe(GOLD.id);
+  expect(screen.getByLabelText<HTMLInputElement>(amount).value).toBe("5");
+  // Another asset is the person's own choice, and then the one that is gone leaves the list.
+  fireEvent.change(pick, { target: { value: ROOT_ASSET_ID } });
+  expect(pick.value).toBe(ROOT_ASSET_ID);
+  expect(within(pick).queryByRole("option", { name: /GOLD/ })).toBeNull();
 });
 
 test("time-lock scheduling rejects skipped local hours, offers both UTC offsets for repeated hours, and supports explicit UTC mode", async () => {

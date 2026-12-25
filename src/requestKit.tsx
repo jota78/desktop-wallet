@@ -3,7 +3,7 @@
 // reads these pages need from the confirmed node, and the form fields. Nothing here signs: a draft is built natively,
 // and the review states what it signs.
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { errorText } from "./network";
 import { useFlowReturn } from "./HeaderNavigation";
 import { ROOT_REF, rootRef, shownAsset, type AssetRef } from "./assetOps";
@@ -129,6 +129,20 @@ export function Field({ label, value, onChange, mono = false, maxLength = 200, i
 
 export function Memo({ memo, onChange }: { memo: string; onChange: (text: string) => void }) {
   return <OperationMemo memo={memo} onChange={onChange} />;
+}
+
+/**
+ * The asset picked in a form, and the list to pick from. An asset leaves the list when the account holds none of it any
+ * more (a transaction that was waiting got into a block): the form keeps the one picked, with nothing available, and
+ * never turns to another asset under an amount that is already typed.
+ */
+export function useChosenAsset(assets: readonly HeldAsset[], id: string): { asset: HeldAsset; choices: readonly HeldAsset[] } {
+  const picked = useRef(assets[0]!);
+  const held = assets.find(item => item.id === id);
+  if (held) picked.current = held;
+  if (held || picked.current.id !== id) return { asset: held ?? assets[0]!, choices: assets };
+  const asset = { ...picked.current, balance: 0n };
+  return { asset, choices: [...assets, asset] };
 }
 
 export function AssetSelect({ assets, value, onChange, label = "Asset" }: { assets: readonly AssetRef[]; value: string; onChange: (id: string) => void; label?: string }) {

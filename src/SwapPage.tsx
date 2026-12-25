@@ -15,7 +15,7 @@ import { offerExpiryProblem, parseOfferSummary, ROOT_ASSET_ID, rootRef, swapTake
 import { readAccountRecord, readAssetInfo, requireNoPending } from "./chainReads";
 import { pqErrorText } from "./pqKeys";
 import { refuseOfferShort } from "./requestGuards";
-import { AssetSelect, Confirm, Facts, Field, Loading, Memo, Note, RequestFlow, Section, Unavailable, useHeldAssets, useRelease, type DataProps } from "./requestKit";
+import { AssetSelect, Confirm, Facts, Field, Loading, Memo, Note, RequestFlow, Section, Unavailable, useChosenAsset, useHeldAssets, useRelease, type DataProps } from "./requestKit";
 import { walletCopy as copy, safe } from "./shared/wallet-ops/copy";
 import { operationMessage } from "./walletData";
 import "./wallet-flows.css";
@@ -127,7 +127,8 @@ function MakeOffer(props: DataProps) {
     }
   }, [review, busy, props.height]);
 
-  const give = assets.find(item => item.id === giveId) ?? assets[0]!;
+  const { asset: give, choices } = useChosenAsset(assets, giveId);
+  const { choices: wanted } = useChosenAsset(assets, wantPick);
   const wantId = wantPick === OTHER ? wantOther.trim().toLowerCase() : wantPick;
 
   async function readLiveHeight(): Promise<bigint> {
@@ -252,7 +253,7 @@ function MakeOffer(props: DataProps) {
       {error && <Loading error={error} />}
       <div className="swap-terms">
         <div>
-          <AssetSelect assets={assets} value={give.id} label="You give" onChange={id => {
+          <AssetSelect assets={choices} value={give.id} label="You give" onChange={id => {
             setGiveId(id);
             if (wantPick === id) { setWantPick(OTHER); setWantOther(""); }
           }} />
@@ -263,7 +264,7 @@ function MakeOffer(props: DataProps) {
           <label className="field"><span>You want</span>
             <select value={wantPick} onChange={event => setWantPick(event.target.value)}>
               <option value={OTHER}>Another asset (enter its id)</option>
-              {assets.filter(item => item.id !== give.id).map(item => <option key={item.id} value={item.id}>{safe(item.symbol)}{item.id === ROOT_ASSET_ID ? "" : ` · ${item.id.slice(0, 8)}…`}</option>)}
+              {wanted.filter(item => item.id !== give.id).map(item => <option key={item.id} value={item.id}>{safe(item.symbol)}{item.id === ROOT_ASSET_ID ? "" : ` · ${item.id.slice(0, 8)}…`}</option>)}
             </select>
           </label>
           <Field label="Amount you want" value={wantAmount} onChange={setWantAmount} maxLength={60} inputMode="decimal" placeholder="0.00" />
