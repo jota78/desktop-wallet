@@ -12,6 +12,7 @@ import { SwapPage } from "./SwapPage";
 import { ShareDeclareFlow, ValidatorUpdateFlow } from "./ValidatorKeyFlows";
 import { FUNDED_ADDRESS } from "./test/heartwoodReplay";
 import { pin, testOperationScreen, transactionId } from "./test/operationScreen";
+import { loadSheet, reachable } from "./test/stylesheets";
 import type { AccountOperations } from "./walletOperations";
 import type { DataProps } from "./requestKit";
 
@@ -97,6 +98,13 @@ test.each([
   expect(await screen.findByText("Sent to the network. Waiting for a block to include it.")).toBeTruthy();
   expect(screen.getByText(pending)).toBeTruthy();
   expect(screen.queryByText(included)).toBeNull();
+  // At the smallest window size the transaction id is wider than the panel, which hides what sticks out: it wraps.
+  const result = document.querySelector(".flow-result")!;
+  expect(result.textContent).toContain(transactionId);
+  const sheets = [loadSheet("wallet-flows.css")];
+  expect(reachable(sheets, result, "overflow-wrap", "screen")).toEqual(["anywhere"]);
+  expect(reachable(sheets, result, "min-width", "screen")).toEqual(["0px"]);
+  for (const part of result.children) expect(reachable(sheets, part, "max-width", "screen")).toContain("100%");
   include();
   expect(await screen.findByText(status)).toBeTruthy();
   expect(screen.getByText(included)).toBeTruthy();
