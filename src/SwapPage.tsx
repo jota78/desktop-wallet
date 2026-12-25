@@ -116,6 +116,10 @@ function MakeOffer(props: DataProps) {
     return () => { unsubscribe(); void dispose(); };
   }, []);
 
+  // The review takes the form's place: the focus goes to its first line, so that a keyboard and a screen reader follow.
+  const intro = useRef<HTMLParagraphElement>(null);
+  const reviewing = review !== null;
+  useEffect(() => { if (reviewing) intro.current?.focus(); }, [reviewing]);
   // Invalidate a staged review as soon as the chain reaches the block before expiry.
   useEffect(() => {
     if (!review || busy || props.height === undefined) return;
@@ -223,7 +227,7 @@ function MakeOffer(props: DataProps) {
     const lookAlike = lookAlikeWarning([review.names[review.terms.give.asset]!, review.names[review.terms.want.asset]!], ticker);
     const cancel = () => { void dispose(); setReview(null); };
     return <Section title="Review the offer">
-      <p className="flow-intro">{copy.reviewIntro}</p>
+      <p className="flow-intro" tabIndex={-1} ref={intro}>{copy.reviewIntro}</p>
       <Facts label={copy.reviewLabel} rows={[
         { label: "Operation", value: "Offer a swap (signed, not sent)" },
         { label: "Maker", value: wallet.address, mono: true },

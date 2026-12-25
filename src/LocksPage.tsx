@@ -325,7 +325,8 @@ function HtlcLockFlow(props: DataProps) {
     <Facts label="The asset" rows={[{ label: "Asset id", value: asset.id, mono: true }]} />
     <RecipientField label={copy.recipientAddress("")} value={recipient} onChange={setRecipient} names={names} />
     <Field label={copy.amountIn(safe(asset.symbol))} value={amount} onChange={setAmount} maxLength={60} inputMode="decimal" placeholder="0.00" />
-    <Field label="Expiry block" value={expiry} onChange={setExpiry} inputMode="numeric" maxLength={10} />
+    <Field label="Expiry block" value={expiry} onChange={setExpiry} inputMode="numeric" maxLength={10}
+      problem={expiry.trim() !== "" && expiryHeight === 0 ? "Enter the block number in digits only, without spaces, points or commas." : null} />
     <Note>{props.height !== undefined && earliest === estimate ? `Current block: ${props.height.toLocaleString("en")}. ` : ""}{earliest !== null && earliest <= 0xffff_ffffn
       ? `Earliest expiry: block ${earliest.toLocaleString("en")}.` : "Choose a block well in the future."}</Note>
     <div className="flow-actions lock-source" role="group" aria-label="Hash lock source">

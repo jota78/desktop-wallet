@@ -316,6 +316,22 @@ test("hash lock expiry hint includes the next block and tracks changes to the ti
   expect(screen.getByText(/Choose a block well in the future/)).toBeTruthy();
 });
 
+test("the expiry of a hash lock says why a block number written as the page shows it is not taken", async () => {
+  lockPage([]);
+  fireEvent.click(await screen.findByRole("button", { name: "Lock with a hash", description: /secret/ }));
+  const expiry = await screen.findByLabelText("Expiry block");
+  const sentence = "Enter the block number in digits only, without spaces, points or commas.";
+  for (const typed of ["146,500", "146.500", "146 500", "0"]) {
+    fireEvent.change(expiry, { target: { value: typed } });
+    expect(screen.getByRole("alert").textContent).toBe(sentence);
+    expect(expiry.getAttribute("aria-invalid")).toBe("true");
+  }
+  for (const typed of ["146500", " 146500 ", ""]) {
+    fireEvent.change(expiry, { target: { value: typed } });
+    expect(screen.queryByText(sentence)).toBeNull();
+  }
+});
+
 test("the smallest time lock amount follows the chosen asset", async () => {
   const reader = lockReader([], {}, 40, { blockTime: 8, "timeLocks.minEntryWholeUnits": 3 });
   const made = account({}, { reader });
@@ -562,6 +578,8 @@ test("making a swap offer fails closed without a live height, refreshes before r
   fireEvent.click(screen.getByRole("button", { name: "Review the offer" }));
   await screen.findByRole("button", { name: "Sign the offer" });
   const reviewFacts = within(screen.getByLabelText("What you sign"));
+  // The review replaces the form, and the focus follows it.
+  expect(document.activeElement?.textContent).toBe("This is exactly what you sign:");
   expect(reviewFacts.getByText("Expiry block").nextElementSibling?.textContent).toContain("42");
   expect(reviewFacts.getByText("Expiry block").nextElementSibling?.textContent).toMatch(/first block that excludes the offer/i);
   expect(reviewFacts.getByText("Last possible fill block").nextElementSibling?.textContent).toBe("41");
