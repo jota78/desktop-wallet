@@ -186,7 +186,7 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .wallet-popover button:hover { background: var(--surface-hover); }
 .wallet-popover button > svg:last-child { margin-left: auto; color: var(--accent); }
 .workspace-row { display: flex; flex: 1; align-items: stretch; gap: 18px; min-width: 0; min-height: 0; }
-.content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 33px 36px 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--ir-radius-shell); box-shadow: var(--shadow); }
+.content { position: relative; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 33px 36px 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--ir-radius-shell); box-shadow: var(--shadow); }
 .page-frame { animation: page-in .24s ease-out both; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 29px; }
 .page-heading h1 { margin: 0 0 7px; font-size: 29px; font-weight: 600; letter-spacing: -.045em; line-height: 1.15; }
