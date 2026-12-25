@@ -18,7 +18,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { MAX_UNITS, readUnits } from "./amount";
 import { ChainError as SharedChainError, decodeNodeAnswer, postRead, transactionFinality } from "./shared/wallet-ops/heartwood";
 import type { NodeBase } from "./networks";
-import { readPayoutSources, type PayoutSource } from "./blockPayout";
+import { creditedByHeight, readPayoutSources, type PayoutSource } from "./blockPayout";
 
 /** The largest answer read, as in `node_request`: 8 MiB. */
 export const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
@@ -495,16 +495,16 @@ export class HeartwoodReader {
   async history(address: string, offset = 0, limit = 25): Promise<HistoryPage> {
     const answer = await this.#ask(this.#indexer(), "/search/transactions", { address, offset, limit });
     const read = readHistory(answer, address);
-    const entries = await this.#withPayoutSources(read.entries, address);
+    const entries = await this.#withPayoutSources(read.entries, address, creditedByHeight(list(answer["transactions"], "transactions")));
     const skipped = read.skipped;
     return { entries, total: count(answer["total_count"], "total_count"), nextOffset: typeof answer["next_offset"] === "number" ? count(answer["next_offset"], "next_offset") : null, skipped };
   }
 
   /** The payouts of a page, named by where they came from (blockPayout.ts); the page is the same when the block headers cannot be read. */
-  async #withPayoutSources(entries: HistoryEntry[], address: string): Promise<HistoryEntry[]> {
+  async #withPayoutSources(entries: HistoryEntry[], address: string, credited: ReadonlyMap<number, bigint>): Promise<HistoryEntry[]> {
     const paid = entries.filter(entry => entry.credit !== undefined && entry.credit.reward > 0n);
     if (paid.length === 0) return entries;
-    const sources = await readPayoutSources(body => this.#ask(this.#indexer(), "/search/blocks", body), address, paid.map(entry => entry.height));
+    const sources = await readPayoutSources(body => this.#ask(this.#indexer(), "/search/blocks", body), address, paid.map(entry => entry.height), credited);
     return entries.map(entry => {
       if (entry.credit === undefined || entry.credit.reward === 0n) return entry;
       const source = sources.get(entry.height) ?? "unknown";
@@ -529,7 +529,7 @@ export class HeartwoodReader {
         if (hash(rec(transaction["transaction_identifier"], "transaction_identifier")["hash"], "hash") === id) bad("transaction lookup");
       }
     }
-    return this.#withPayoutSources(entries, address);
+    return this.#withPayoutSources(entries, address, creditedByHeight(list(answer["transactions"], "transactions")));
   }
 
   /** A page of the newest blocks (`/search/blocks` of the indexer). */

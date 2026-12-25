@@ -8,8 +8,8 @@ import { BLOCK_DONATION, BLOCK_FEE_SHARE, BLOCK_PAYOUT, BLOCK_REWARD, ChainError
 import { recordCredit } from "./heartwoodNetwork";
 import { WalletActivity } from "./WalletPages";
 import { historyOf, loadWalletData } from "./walletData";
-import { describeTransaction } from "./activityDetail";
-import { paidBlockHeights, readPayoutSources, sourceOfReward } from "./blockPayout";
+import { describeTransaction, readActivity } from "./activityDetail";
+import { creditedByHeight, paidBlockHeights, readPayoutSources, sourceOfReward } from "./blockPayout";
 import type { WalletReference } from "./storage";
 import { entriesNotShown } from "./shared/wallet-ops/copy";
 import { transactionState } from "./shared/wallet-ops/pqSend";
@@ -225,6 +225,49 @@ test("the header's reward is read as a fee share, a block reward or unknown, and
   // A block of another producer in the answer does not name a payout.
   const other = await readPayoutSources(async () => ({ blocks: [{ block_identifier: { index: 7 }, producer: RECIPIENT, reward: "0" }] }), VALIDATOR, [7]);
   expect(other.get(7)).toBe("unknown");
+});
+
+/** The page of `page6` with one block withheld (the producer is jailed for a double sign): it credits 0.1 ROOT of fees, and its header keeps the reward. */
+function withheldPage() {
+  const answer = page6();
+  const withheld = answer.transactions.find(item => item.block_identifier.index === 108461)! as unknown as Listed;
+  for (const op of withheld.transaction.operations) op.amount.value = op.type === "REWARD" ? "100000000000000000" : "0";
+  return { answer, id: (withheld.transaction as unknown as { transaction_identifier: { hash: string } }).transaction_identifier.hash };
+}
+
+test("the fees a withheld block pays are a fee share in every reader, although the block's header has a reward", async () => {
+  const { answer, id } = withheldPage();
+  const post = () => replay({ "/search/transactions": clone(answer), "/search/blocks": blockSearch(answer, REWARDING) }).post;
+  expect(creditedByHeight(answer.transactions).get(108461)).toBe(100_000_000_000_000_000n);
+  expect(creditedByHeight(answer.transactions).get(108517)).toBe(1_800_000_000_000_000_000n);
+  expect(sourceOfReward("1800000000000000000", 1_799_999_999_999_999_999n)).toBe("fee_share");
+  expect(sourceOfReward("1800000000000000000", 1_800_000_000_000_000_000n)).toBe("block_reward");
+
+  const reader = new HeartwoodReader(target, post());
+  await reader.configuration();
+  const types = new Map((await reader.history(VALIDATOR, 0, 25)).entries.map(entry => [entry.height, entry.type]));
+  expect(types.get(108461)).toBe(BLOCK_FEE_SHARE);
+  expect(types.get(108517)).toBe(BLOCK_REWARD);
+  expect((await reader.lookup(VALIDATOR, id)).find(entry => entry.height === 108461)).toMatchObject({ type: BLOCK_FEE_SHARE });
+
+  const shared = new SharedReader(target, post());
+  await shared.configuration();
+  const headlines = (await readActivity(shared, VALIDATOR, 0, 25)).rows.map(row => row.headline);
+  expect(headlines).toContain("Fee share · 0.1 ROOT");
+  expect(headlines).toContain("Block reward · 1.62 ROOT");
+});
+
+test("the Activity page words the fees of a withheld block as a fee share", async () => {
+  const { answer } = withheldPage();
+  const { net } = await recordedNetwork({ overrides: { "/search/transactions": answer, "/search/blocks": blockSearch(answer, REWARDING) } });
+  const wallet: WalletReference = { id: "wallet", name: "Validator", kind: "watch", address: VALIDATOR, createdAt: "2026-01-01" };
+  const data = await loadWalletData(net, [wallet]);
+  const { container } = render(<WalletActivity net={net} data={data} selectedWalletId="wallet" onSelectWallet={() => {}} />);
+  await screen.findAllByText(/confirmed in block \d+/);
+  const row = Array.from(container.querySelectorAll("details")).find(item => item.textContent!.includes("0.1 ROOT"))!;
+  expect(row.querySelector("summary")!.textContent).toContain("Fee share · Received · 0.1 ROOT");
+  fireEvent.click(within(row).getByText(/confirmed in block/));
+  expect(within(row).getByText(/your share of the fees of its transactions/)).toBeTruthy();
 });
 
 test("the Activity page lists no zero block row, no note about it, and words each payout as a fee share or a block reward", async () => {

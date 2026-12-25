@@ -9,7 +9,7 @@ import { lookAlikeWarning, valueText } from './shared/wallet-ops/assetText';
 import { exactAmount } from './shared/wallet-ops/pqOperations';
 import { transactionFinality, type HeartwoodReader } from './shared/wallet-ops/heartwood';
 import { formatCalendarDate, parseTimestamp, readCalendarMode, type CalendarMode } from './calendar';
-import { paidBlockHeights, readPayoutSources, type PayoutSource } from './blockPayout';
+import { creditedByHeight, paidBlockHeights, readPayoutSources, type PayoutSource } from './blockPayout';
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -370,7 +370,7 @@ export function describeTransaction(item: unknown, viewer: string, release?: Pic
 export async function readActivity(reader: HeartwoodReader, address: string, offset: number, limit: number, release?: Pick<AssetRelease, 'epochUnix' | 'blockTime'>, ticker: string = 'ROOT'): Promise<ActivityPage> {
   const answer = await ask(reader, 'indexer', '/search/transactions', { address, offset, limit });
   const items = asList(answer['transactions']);
-  const payouts = await readPayoutSources(body => ask(reader, 'indexer', '/search/blocks', body), address, paidBlockHeights(items, address));
+  const payouts = await readPayoutSources(body => ask(reader, 'indexer', '/search/blocks', body), address, paidBlockHeights(items, address), creditedByHeight(items));
   const rows = items.flatMap(item => { const row = describeTransaction(item, address, release, ticker, payouts); return row ? [row] : []; });
   const total = typeof answer['total_count'] === 'number' ? answer['total_count'] : rows.length;
   const next = typeof answer['next_offset'] === 'number' ? answer['next_offset'] : null;
