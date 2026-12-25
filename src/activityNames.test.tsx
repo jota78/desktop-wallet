@@ -270,3 +270,23 @@ test("a lock retry keeps earlier unverified locks hidden until a new response ar
   expect(screen.queryByRole("alert")).toBeNull();
   expect(view.container.querySelector(".wt-locks")).toBeNull();
 });
+
+test("with hidden balances Activity still lists the locks sent to the wallet, without amounts and addresses, and says when they could not be read", async () => {
+  const { props, incoming } = await activity();
+  const lock = describeTransaction({
+    block_identifier: { index: 20 },
+    transaction: { transaction_identifier: { hash: "e".repeat(64) }, metadata: {
+      type_name: "TIME_LOCK_TRANSFER", sender, body: { entries: [{ recipient: me, amount: "15000000000000000000", unlock_slot: 90 }] },
+    } },
+  }, me)!;
+  expect(lock.headline).toContain("15000000000000000000");
+  incoming.mockResolvedValueOnce([lock]).mockRejectedValueOnce(new Error("incomplete"));
+  const page = (height: bigint) => <WalletActivity {...props} data={{ ...props.data, height }} hideBalances />;
+  const view = render(page(1n));
+  const block = (await screen.findByText("Locks sent to you, not claimed yet")).closest<HTMLElement>(".wt-locks")!;
+  expect(block.querySelector("summary")!.textContent).toBe("Time lock received · •••• · Received · confirmed in block 20");
+  expect(block.textContent).not.toContain("15000000000000000000");
+  expect(block.textContent).not.toContain(sender.slice(0, 10));
+  view.rerender(page(2n));
+  expect((await screen.findByRole("alert")).textContent).toContain("Some incoming locks could not be checked. Please try again.");
+});

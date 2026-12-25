@@ -486,3 +486,26 @@ test("a refused retry while an earlier send is unsettled keeps the tracked id an
   expect(screen.getByRole("alert").textContent).not.toContain("Nothing was sent");
   expect(unresolvedSend(FUNDED_ADDRESS, pin)).toBe("ee".repeat(32));
 });
+
+test.each([["enough", 1_000n * ROOT], ["too little", 5n]])("Hide balances masks the balance in the reward share too, with %s ROOT for the fee", async (what, balance) => {
+  const made = testOperationScreen({ kind: "share-declare", operation: { shareBasisPoints: 5000, intervalDays: 7, payout: FUNDED_ADDRESS } });
+  const post = async (_base: string, route: string) => { if (route === "/network/configuration") return { epoch_unix: 1_767_225_600, milestone: {}, seedbed: {} }; throw new Error(route); };
+  const reader = { networkName: "devnet", target: { relay: "relay", indexer: "indexer" }, configuration: async () => undefined, post, account: async () => ({ balance }) };
+  const account = {
+    ...made.props.operations, platform: { command: made.command, lockSettled: vi.fn() }, balance: async () => balance, wallet: () => ({ address: FUNDED_ADDRESS }), addressCheck: () => null, pin: () => pin, peers: () => [],
+    read: async (query: (from: unknown) => Promise<unknown>) => query(reader),
+  } as unknown as NonNullable<ValidatorActionsProps["account"]>;
+  screenFor({ identity: asValidator, balance, props: { status: "active", account, hideBalances: true } });
+  fireEvent.click(await screen.findByRole("button", { name: "Declare the reward share" }));
+  fireEvent.change(await screen.findByLabelText("Share for voters (percent)"), { target: { value: "50" } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  if (what === "enough") {
+    await screen.findByRole("button", { name: "Sign and send" });
+    expect(document.body.textContent).not.toMatch(/balance after/i);
+  } else {
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("This account holds •••• ROOT, which does not cover");
+  }
+  expect(document.body.textContent).not.toMatch(/999\.9|1,?000 ROOT|0\.000000000000000005/);
+});
