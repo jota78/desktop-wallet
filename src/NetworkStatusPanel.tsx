@@ -44,6 +44,8 @@ export function NetworkStatusPanel({ net, height, calendar = "iso" }: { net: Net
   }, [state, height]);
   if (!state) return null;
   const finalizedHeight = status ? status.finalizedHeight : state.status.finalizedHeight;
+  // The rows of the indexer's block search do not say whether a block is final; the relay's finalized height does.
+  const isFinal = (block: BlockSummary) => block.finalized ?? (finalizedHeight === null ? null : block.height <= finalizedHeight);
   return <section className="panel" aria-label="Network status">
     <div className="panel-head"><h2>Network</h2></div>
     <dl className="tx-facts">
@@ -61,7 +63,7 @@ export function NetworkStatusPanel({ net, height, calendar = "iso" }: { net: Net
           const time = block.timestampMs > 0 ? parseTimestamp(block.timestampMs) : null;
           return <li key={block.hash}>
             <strong>Block {block.height.toLocaleString("en")}</strong>
-            <span> · {block.transactions} {block.transactions === 1 ? "transaction" : "transactions"} · by <code>{safeText(shortAddress(block.producer))}</code> · {finalityWord(block.finalized)}
+            <span> · {block.transactions} {block.transactions === 1 ? "transaction" : "transactions"} · by <code>{safeText(shortAddress(block.producer))}</code> · {finalityWord(isFinal(block))}
               {time && <> · <time dateTime={time.toISOString()} title={calendarTooltip(time, calendar, "time")}>{formatCalendarTime(time, calendar)}</time></>}
             </span>
           </li>;

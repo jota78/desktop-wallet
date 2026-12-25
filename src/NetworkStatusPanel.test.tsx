@@ -68,3 +68,21 @@ test("an invalid block date leaves the block and its neighbors visible", async (
   expect(blocks[0]!.querySelector("time")).toBeNull();
   expect(blocks[1]!.querySelector("time")?.dateTime).toBe(new Date(valid.timestampMs).toISOString());
 });
+
+test("the latest blocks are measured against the finalized height, as the rows of the block search do not say it", async () => {
+  const net = await connected();
+  const reader = heartwoodOf(net)!.reader;
+  const relay = await reader.status();
+  const page = await reader.blocks(0, 8);
+  const row = (height: number) => ({ ...page.blocks[0]!, height, hash: height.toString(16).padStart(64, "0"), finalized: null });
+  vi.spyOn(reader, "blocks").mockResolvedValue({ ...page, blocks: [row(12), row(11), row(10)] });
+  const seen = vi.spyOn(reader, "status").mockResolvedValue({ ...relay, height: 12, finalizedHeight: 11 });
+  const view = render(<NetworkStatusPanel net={net} height={12n} />);
+  const words = () => [...document.querySelectorAll(".block-list li")].map(item => /not final yet|no finality|final/.exec(item.textContent!)?.[0]);
+  await waitFor(() => expect(words()).toEqual(["not final yet", "final", "final"]));
+  expect(fact("Finality")).toBe("Final up to block 11");
+  // A network without enforced finality keeps its word.
+  seen.mockResolvedValue({ ...relay, height: 13, finalizedHeight: null });
+  view.rerender(<NetworkStatusPanel net={net} height={13n} />);
+  await waitFor(() => expect(words()).toEqual(["no finality", "no finality", "no finality"]));
+});
