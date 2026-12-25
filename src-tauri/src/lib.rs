@@ -4484,6 +4484,7 @@ fn profile_change_password_in(
         .map(String::as_str)
         .collect();
     let mut wallet_keystores: Vec<(String, String)> = Vec::new();
+    let mut absent: Vec<String> = Vec::new();
     {
         let _guard = persistence_guard(lock)?;
         let session = lock_vault_session(vault);
@@ -4501,10 +4502,10 @@ fn profile_change_password_in(
             {
                 continue;
             }
-            if let Some(irks) =
-                read_keystore(ks_root, profile_id, &wallet.id).map_err(VaultError::io_error)?
-            {
-                wallet_keystores.push((wallet.id.clone(), irks));
+            match read_keystore(ks_root, profile_id, &wallet.id).map_err(VaultError::io_error)? {
+                Some(irks) => wallet_keystores.push((wallet.id.clone(), irks)),
+                // It keeps the old password wherever it is, so the wallet must ask for that one.
+                None => absent.push(wallet.id.clone()),
             }
         }
     }
@@ -4527,7 +4528,11 @@ fn profile_change_password_in(
         vault_version: VAULT_PAYLOAD_VERSION,
         password_epoch: new_epoch,
         profile: payload.profile,
-        legacy_password_wallet_ids: payload.legacy_password_wallet_ids,
+        legacy_password_wallet_ids: payload
+            .legacy_password_wallet_ids
+            .into_iter()
+            .chain(absent)
+            .collect(),
     };
     let new_plaintext = encode_vault_payload(&new_payload)?;
     let new_pw_text = password_str(&new_pw_bytes)?;
@@ -5885,7 +5890,9 @@ async fn vault_unlock_wallet(
     .await
     {
         Ok(info) => info,
-        Err(error) if error.code() == "WrongPasswordOrCorrupt" && is_legacy => {
+        // The profile password opened the vault, so this keystore has another one: an older profile,
+        // or a password changed while this file was not there (another PC, a restored copy).
+        Err(error) if error.code() == "WrongPasswordOrCorrupt" => {
             return Err(VaultError::legacy_wallet_password_required());
         }
         Err(error) => return Err(VaultError::from_plugin(error)),
@@ -6130,7 +6137,7 @@ async fn vault_reveal_phrase(
     let app = webview.app_handle().clone();
     let data_dir = app_data_dir_of(&app)?;
     let ks_root = app_keystore_root_of(&app)?;
-    let (gen_before, is_legacy, keystore) = {
+    let (gen_before, keystore) = {
         let lock = app.state::<PersistenceLock>();
         let vault = app.state::<ProfileVault>();
         let _guard = persistence_guard(&lock)?;
@@ -6142,12 +6149,11 @@ async fn vault_reveal_phrase(
             return Err(VaultError::vault_locked());
         }
         let gen_before = session.generation;
-        let is_legacy = unlocked.legacy_password_wallet_ids.contains(&wallet_id);
         drop(session);
         let keystore = read_keystore(&ks_root, &profile_id, &wallet_id)
             .map_err(VaultError::io_error)?
             .ok_or_else(VaultError::keystore_missing)?;
-        (gen_before, is_legacy, keystore)
+        (gen_before, keystore)
     };
 
     let verify_app = app.clone();
@@ -6185,9 +6191,7 @@ async fn vault_reveal_phrase(
     .await
     {
         Ok(words) => words,
-        Err(error)
-            if error.code() == "WrongPasswordOrCorrupt" && is_legacy && !had_legacy_override =>
-        {
+        Err(error) if error.code() == "WrongPasswordOrCorrupt" && !had_legacy_override => {
             return Err(VaultError::legacy_wallet_password_required());
         }
         Err(error) => return Err(VaultError::from_plugin(error)),
@@ -10444,6 +10448,70 @@ mod tests {
         assert!(!stale_bak.exists());
         let still_new_irks = read_keystore(&ks_root, "rot-1", "w-1").unwrap().unwrap();
         assert_eq!(still_new_irks, rotated_irks);
+    }
+
+    #[test]
+    fn a_password_change_marks_a_wallet_whose_key_file_is_not_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().join("data");
+        let other_pc = dir.path().join("other-pc");
+        let this_pc = dir.path().join("this-pc");
+        let lock = PersistenceLock(Arc::new(Mutex::new(())));
+        let vault = Arc::new(Mutex::new(VaultSession::default()));
+        let mut profile = user_profile("roam-1");
+        profile.wallets.push(phrase_wallet("w-1"));
+        profile.wallets.push(WalletReference {
+            kind: WalletKind::Watch,
+            index: None,
+            public_key: None,
+            selection: None,
+            ..phrase_wallet("w-2")
+        });
+        let (first, second, third) = (
+            "first strong password 2026",
+            "second strong password 2026",
+            "third strong password 2026",
+        );
+        profile_create_in(&data_dir, &lock, &vault, profile, secret_of(first)).unwrap();
+        // The key file is on this PC only; the password is changed on the other one.
+        write_keystore(&this_pc, "roam-1", "w-1", &keystore_text("ab")).unwrap();
+        let change = |keys: &Path, old: &str, new: &str| {
+            profile_change_password_in(
+                &data_dir,
+                keys,
+                &lock,
+                &vault,
+                "roam-1",
+                secret_of(old),
+                secret_of(new),
+                Instant::now(),
+                false,
+            )
+            .unwrap();
+        };
+        change(&other_pc, first, second);
+        lock_vault_session(&vault).lock_now();
+        let opened = profile_unlock_in(
+            &data_dir,
+            &this_pc,
+            &lock,
+            &vault,
+            "roam-1",
+            secret_of(second),
+            Instant::now(),
+        )
+        .unwrap();
+        assert_eq!(opened.legacy_password_wallet_ids, ["w-1"]);
+        // It stays marked, once, until its previous password is given.
+        change(&this_pc, second, third);
+        assert_eq!(
+            lock_vault_session(&vault)
+                .unlocked
+                .as_ref()
+                .unwrap()
+                .legacy_password_wallet_ids,
+            ["w-1"]
+        );
     }
 
     #[test]
