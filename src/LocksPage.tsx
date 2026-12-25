@@ -177,9 +177,16 @@ function OpenTime({ id, release, ...props }: DataProps & { id: string; release: 
 
 type TimeLockRow = { readonly recipient: string; readonly amount: string; readonly when: string; readonly offsetMinutes?: number };
 
+/** The difference to the newest block from which the clock is named, as on the Swap page. */
+const CLOCK_TOLERANCE_MS = 120_000;
+
 function TimeLockFlow(props: DataProps) {
   const { assets, error } = useHeldAssets(props);
   const { release, error: releaseError } = useRelease(props.operations);
+  // How far the newest block lies ahead of this computer's clock, taken when the page opens.
+  const { data: ahead } = useChain(props.operations, [], async reader => (await reader.status()).timestampMs - Date.now(), "");
+  const clockProblem = ahead !== null && ahead > CLOCK_TOLERANCE_MS
+    ? `This computer’s clock is ${Math.round(ahead / 60_000)} minutes behind the network. Set the clock, then open this page again.` : "";
   const [assetId, setAssetId] = useState(ROOT_ASSET_ID);
   const [zone, setZone] = useState<TimeInputZone>("local");
   const [rows, setRows] = useState<TimeLockRow[]>([{ recipient: "", amount: "", when: toLocalInput(Date.now() + 3_600_000) }]);
@@ -200,6 +207,7 @@ function TimeLockFlow(props: DataProps) {
   const slotOf = (row: TimeLockRow): number => {
     if (!release) throw new Error("The network clock has not been read yet. Try again in a moment.");
     const ms = scheduleTimeMs(row.when, zone, row.offsetMinutes);
+    if (clockProblem) throw new Error(clockProblem);
     if (ms <= Date.now()) throw new Error("Choose a date and time in the future.");
     return slotAt(ms / 1000, release);
   };
@@ -213,6 +221,8 @@ function TimeLockFlow(props: DataProps) {
     recipients={names} make={entries => timeLockTransferRequest(props.operations.platform, asset, entries.map((entry, index) => ({ ...entry, unlockSlot: slotOf(rows[index]) })), memo, release ?? undefined, props.operations.addressCheck)}>
     <Note>The network holds each payment until the recipient claims it. Funds leave your balance when you send the transaction. <strong>You can’t take them back.</strong> You pay the fee in {props.operations.ticker}.</Note>
     {(error || releaseError) && <Loading error={error || releaseError} />}
+    {clockProblem && <p className="flow-error" role="status">{clockProblem}</p>}
+    {ahead !== null && ahead < -CLOCK_TOLERANCE_MS && <Note>The newest block is {Math.round(-ahead / 60_000)} minutes old by this computer’s clock. The network may be standing still, or the clock is ahead: compare the opening time below, in UTC, with another clock.</Note>}
     <AssetSelect assets={assets} value={asset.id} onChange={setAssetId} />
     <Facts label="The asset" rows={[{ label: "Asset id", value: asset.id, mono: true }]} />
     {release && <Note>{release.minEntryWholeUnits === null ? copy.lockMinimumNone : copy.lockMinimum(release.minEntryWholeUnits.toString(), safe(asset.symbol))}</Note>}

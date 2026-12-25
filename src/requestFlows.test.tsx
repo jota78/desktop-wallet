@@ -417,6 +417,52 @@ test("time-lock scheduling rejects skipped local hours, offers both UTC offsets 
   }
 });
 
+/** The time lock form, filled in for an hour from now, while the newest block lies `ahead` milliseconds after the clock of this computer. */
+async function timeLockForm(ahead: number) {
+  const { props, command } = account({ kind: "time-lock-transfer", operation: {} });
+  const answer = command.getMockImplementation()!;
+  command.mockImplementation(async (name, args) => {
+    if (name !== "id_draft_time_lock_transfer") return answer(name, args);
+    return { draft: 9, escrowIds: ["dd".repeat(32)], preview: JSON.stringify({
+      id: "cc".repeat(32), kind: "time-lock-transfer", sender: FUNDED_ADDRESS, fee: "1000", feeFloor: "1000", nonce: "1", memo: "", chainId: pin.chainId,
+      genesisHash: pin.genesisHash, network: "devnet", operation: { asset: args["asset"], entries: JSON.parse(String(args["entries"])) },
+    }) };
+  });
+  const reader = lockReader([]);
+  const status = vi.fn(async () => ({ ...await lockReader([]).status(), timestampMs: Date.now() + ahead }));
+  vi.spyOn(props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query({ ...reader, status } as never)) as never);
+  render(<LocksPage {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Lock until a time" }));
+  fireEvent.change(await screen.findByLabelText("Recipient address"), { target: { value: "tice1recipient0000" } });
+  fireEvent.change(screen.getByLabelText("Amount in ROOT"), { target: { value: "1" } });
+  await waitFor(() => expect(status).toHaveBeenCalled());
+  return { command, review: () => fireEvent.click(screen.getByRole("button", { name: "Review transaction" })) };
+}
+
+test.each([[55, "55"], [24 * 60, "1440"]])("a time lock is not drafted while the clock of this computer is %i minutes behind the network", async (minutes, shown) => {
+  const form = await timeLockForm(minutes * 60_000);
+  const sentence = `This computer’s clock is ${shown} minutes behind the network. Set the clock, then open this page again.`;
+  expect(await screen.findByText(sentence)).toBeTruthy();
+  expect(screen.queryByText(/^Opens \d/)).toBeNull();
+  form.review();
+  expect((await screen.findByRole("alert")).textContent).toBe(sentence);
+  expect(form.command).not.toHaveBeenCalledWith("id_draft_time_lock_transfer", expect.anything());
+});
+
+test("an old newest block is named on the time lock page and does not stop the lock", async () => {
+  const form = await timeLockForm(-60 * 60_000);
+  expect(await screen.findByText(/^The newest block is 60 minutes old by this computer’s clock\./)).toBeTruthy();
+  form.review();
+  await screen.findByRole("button", { name: "Sign and send" });
+});
+
+test.each([-60_000, 0, 60_000])("a clock that is right to a minute is not mentioned on the time lock page (%i ms)", async ahead => {
+  const form = await timeLockForm(ahead);
+  form.review();
+  await screen.findByRole("button", { name: "Sign and send" });
+  expect(screen.queryByText(/this computer’s clock/i)).toBeNull();
+});
+
 test("private locks obscure amounts in the inbox and the accessible claim label", async () => {
   const { props } = account({}, { reader: lockReader([wireLock({})]) });
   const { rerender } = render(<LocksPage {...props} privateMode />);
