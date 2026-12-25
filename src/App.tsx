@@ -94,6 +94,7 @@ import { TrackWalletFlow } from "./TrackWalletFlow";
 import { Contacts } from "./ContactIndex";
 import { ClearSettingsFlow, type SettingReset } from "./ClearSettingsFlow";
 import { deleteWallets, listsNoWallet, stillListed, type DeletionOutcome } from "./walletDeletion";
+import { listedName } from "./walletNames";
 import { DeleteAllWalletsFlow, DeleteWalletFlow } from "./DeleteWalletFlows";
 import { DESCRIPTION_DELAY_MS, keyboardFocused } from "./DescribedButton";
 import { useDismiss } from "./useDismiss";
@@ -1108,6 +1109,7 @@ export default function App() {
       backgroundMotion={activeProfile.backgroundMotion}
       profileId={activeProfile.id}
       mode={walletSetup.mode}
+      names={activeProfile.wallets.map(wallet => wallet.name)}
       onFinish={finishWalletSetup}
       onExit={() => setWalletSetup(null)}
       onLock={() => { void lockActiveProfile(); }}
@@ -1377,7 +1379,7 @@ export default function App() {
             setAction(null);
             setToast(`Tracking ${wallet.name}. Alerts are on.`);
           }} onExit={() => setAction(null)} />
-          : action?.kind === "deleteWallet" ? <DeleteWalletFlow key={`deleteWallet-${action.wallet.id}`} wallet={action.wallet} kindLabel={KIND_LABEL[action.wallet.kind]} privateMode={state.hideBalances} sharedFirstAddress={sharingFirstAddress(state.profiles, action.wallet)}
+          : action?.kind === "deleteWallet" ? <DeleteWalletFlow key={`deleteWallet-${action.wallet.id}`} wallet={action.wallet} listed={listedName(action.wallet, state.profiles)} kindLabel={KIND_LABEL[action.wallet.kind]} privateMode={state.hideBalances} sharedFirstAddress={sharingFirstAddress(state.profiles, action.wallet)}
             phraseOffered={deletionOffer.has(action.wallet.id)} onShowPhrase={() => showPhraseFrom(action)} onVerifyPassword={password => verifyProfilePassword(activeProfile.id, password)} onDelete={ids => deleteWalletsNow(ids)} onExit={() => setAction(null)} />
           : action?.kind === "deleteAllWallets" ? <DeleteAllWalletsFlow profileName={state.profileName} wallets={state.profiles} kindLabel={kind => KIND_LABEL[kind]} privateMode={state.hideBalances} onVerifyPassword={password => verifyProfilePassword(activeProfile.id, password)} onDelete={ids => deleteWalletsNow(ids, true)} onExit={closeLocalData} />
           : action?.kind === "clearSettings" ? <ClearSettingsFlow resets={Object.values(DEVICE_RESETS)} onClear={clearSettings} onExit={closeLocalData} />
@@ -1607,13 +1609,13 @@ function DashboardRail({ state, selected, showActions, onSetup, onSelect }: { st
   return <aside className="context-rail" aria-label="Wallet shortcuts">
     {showActions && <div className="rail-actions"><button onClick={() => onSetup("create")}><span><WalletMinimal size={19} /></span>Create wallet</button><button onClick={() => onSetup("import")}><span><KeyRound size={19} /></span>Import wallet</button></div>}
     <div className="rail-section-head"><span className="eyebrow">MY WALLETS</span><span>{state.profiles.length}</span></div>
-    {state.profiles.length ? <div className="rail-wallets">{state.profiles.map(profile => <button key={profile.id} onClick={() => onSelect(profile.id)} className={selected?.id === profile.id ? "active" : ""}><span className="rail-wallet-avatar"><WalletIcon name={profile.name} value={profile.icon} /></span><span><strong>{profile.name}</strong><small>{KIND_LABEL[profile.kind]}</small></span><ChevronRight size={15} /></button>)}</div> : <div className="rail-empty"><span className="rail-empty-icon"><Wallet2 size={23} /></span><strong>No wallets yet</strong></div>}
+    {state.profiles.length ? <div className="rail-wallets">{state.profiles.map(profile => <button key={profile.id} onClick={() => onSelect(profile.id)} className={selected?.id === profile.id ? "active" : ""}><span className="rail-wallet-avatar"><WalletIcon name={profile.name} value={profile.icon} /></span><span><strong>{listedName(profile, state.profiles)}</strong><small>{KIND_LABEL[profile.kind]}</small></span><ChevronRight size={15} /></button>)}</div> : <div className="rail-empty"><span className="rail-empty-icon"><Wallet2 size={23} /></span><strong>No wallets yet</strong></div>}
   </aside>;
 }
 
 function Overview({ state, onNavigate, onSelect }: { state: WalletView; onNavigate: (page: Page) => void; onSelect: (id: string) => void }) {
   const [scope, setScope] = useState<WalletScope>("all");
-  const wallets = state.profiles.map(profile => ({ id: profile.id, name: profile.name, icon: profile.icon, detail: KIND_LABEL[profile.kind] }));
+  const wallets = state.profiles.map(profile => ({ id: profile.id, name: profile.name, listed: listedName(profile, state.profiles), icon: profile.icon, detail: KIND_LABEL[profile.kind] }));
   const scoped = wallets.find(wallet => wallet.id === scopedWalletId(scope));
   return <div className="dashboard-view">
     <section className="portfolio-hero">
@@ -1773,6 +1775,7 @@ function Wallets({ tab, onTab, onSaveIcon, detail, isValidator, profileId, netwo
       {state.profiles.length ? <div className={layout === "grid" ? "wallet-card-grid" : "wallet-card-list"}>
         {state.profiles.map(wallet => {
           const balance = displayBalance(wallet.id);
+          const name = listedName(wallet, state.profiles);
           const info = net && accounts.get(wallet.id)?.info;
           const votes = info && !accountDetails(info)?.voteUnavailable ? info.vote.length : null;
           const status = votes === null ? "Vote status unavailable" : votes === 0 ? "Not voting"
@@ -1780,14 +1783,14 @@ function Wallets({ tab, onTab, onSaveIcon, detail, isValidator, profileId, netwo
           return <div key={wallet.id} className="wallet-card-item">
             <EditableIcon name={wallet.name} value={wallet.icon} theme={state.theme} onSave={value => onSaveIcon(wallet.id, value)} />
             <button type="button" className="wallet-card" onClick={() => onSelect(wallet.id)}
-              aria-label={`${wallet.name} · ${KIND_LABEL[wallet.kind]} · ${balance}`}>
+              aria-label={`${name} · ${KIND_LABEL[wallet.kind]} · ${balance}`}>
               <span className="wallet-card-copy">
-                <strong>{wallet.name}</strong><small>{KIND_LABEL[wallet.kind]}</small>
+                <strong>{name}</strong><small>{KIND_LABEL[wallet.kind]}</small>
                 <WalletBalance value={balance} />
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </button>
-            {votes ? <button type="button" className="wallet-vote-status" aria-label={`${status} · ${wallet.name}`}
+            {votes ? <button type="button" className="wallet-vote-status" aria-label={`${status} · ${name}`}
               onClick={() => onSelect(wallet.id, "walletVote")}>
               <Vote size={15} aria-hidden="true" />{status}<ArrowRight size={14} aria-hidden="true" />
             </button> : <span className="wallet-vote-status">{status}</span>}

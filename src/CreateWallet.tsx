@@ -17,6 +17,7 @@ import { RecoveryPhraseGuidance } from "./RecoveryPhraseDialog";
 import { PhraseCard } from "./PhraseCard";
 import { PhraseFields, unknownWords } from "./PhraseFields";
 import type { WalletReference } from "./storage";
+import { freeWalletName } from "./walletNames";
 import "./create-wallet.css";
 
 /**
@@ -32,6 +33,7 @@ export function CreateWalletFlow({
   backgroundMotion,
   profileId,
   mode = "create",
+  names = [],
   onFinish,
   onExit,
   onLock,
@@ -42,12 +44,14 @@ export function CreateWalletFlow({
   backgroundMotion?: boolean;
   profileId: string;
   mode?: "create" | "import";
+  /** The names of the profile's wallets: a new one is offered a name that none of them has. */
+  names?: readonly string[];
   onFinish: (wallet: WalletReference) => Promise<void>;
   onExit: () => void;
   onLock?: () => void;
 }) {
   const [step, setStep] = useState(0);
-  const [name, setName] = useState("Main wallet");
+  const [name, setName] = useState(() => freeWalletName(names));
   // A new phrase is made and held by the plugin (`handle`); this page holds its words only to show them.
   const [handle, setHandle] = useState<number | null>(null);
   const handleRef = useRef<number | null>(null);

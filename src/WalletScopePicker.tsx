@@ -5,7 +5,8 @@ import { useDismiss } from "./useDismiss";
 
 /** What the portfolio card shows: every wallet the holder holds, or one wallet. */
 export type WalletScope = "all" | { readonly walletId: string };
-export type ScopeWallet = { readonly id: string; readonly name: string; readonly icon?: string; readonly detail: string };
+/** `listed` is the name to show, `name` the one the initials come from. */
+export type ScopeWallet = { readonly id: string; readonly name: string; readonly listed: string; readonly icon?: string; readonly detail: string };
 
 export function scopedWalletId(scope: WalletScope): string | null {
   return scope === "all" ? null : scope.walletId;
@@ -19,7 +20,7 @@ export function WalletScopePicker({ wallets, scope, onScope }: { wallets: readon
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, root);
   const chosen = wallets.find(wallet => wallet.id === scopedWalletId(scope)) ?? null;
-  const label = chosen ? chosen.name : "All wallets";
+  const label = chosen ? chosen.listed : "All wallets";
   // Closing from inside the menu (a choice, or Escape) hands the focus back to the button; a press outside leaves it where the holder put it.
   const closeToTrigger = () => { setOpen(false); trigger.current?.focus(); };
   const choose = (next: WalletScope) => { onScope(next); closeToTrigger(); };
@@ -34,7 +35,7 @@ export function WalletScopePicker({ wallets, scope, onScope }: { wallets: readon
       {wallets.map(wallet => {
         const selected = chosen?.id === wallet.id;
         return <button key={wallet.id} type="button" aria-pressed={selected} className={selected ? "selected" : ""} onClick={() => choose({ walletId: wallet.id })}>
-          <span className="scope-option-icon"><WalletIcon name={wallet.name} value={wallet.icon} /></span><span><strong>{wallet.name}</strong><small>{wallet.detail}</small></span>{selected && <Check size={15} />}
+          <span className="scope-option-icon"><WalletIcon name={wallet.name} value={wallet.icon} /></span><span><strong>{wallet.listed}</strong><small>{wallet.detail}</small></span>{selected && <Check size={15} />}
         </button>;
       })}
     </div>}

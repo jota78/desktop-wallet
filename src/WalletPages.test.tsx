@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import * as activityRows from "./activityRows";
-import { WalletActivity, WalletOverview, WalletReceive, shortAddress } from "./WalletPages";
+import { WalletActivity, WalletOverview, WalletReceive, WalletSelect, shortAddress } from "./WalletPages";
 import { qrModules, qrPath } from "./QrCode";
 import { addressProblem, formatAmount, historyOf, loadWalletData, safeText } from "./walletData";
 import type { WalletReference } from "./storage";
@@ -428,4 +428,19 @@ test("a received asset named like the coin never reads like the coin in a collap
   const warning = factsOf(fakeRow).find(([name]) => name === "Check the asset");
   expect(warning?.[1]).toContain("This is not the network's coin");
   expect(warning?.[1]).toContain("cccc…cccc");
+});
+
+test("wallets that share a name are numbered in the Wallet selector and on the Overview, also with hidden balances", async () => {
+  const { net } = await recordedNetwork();
+  const [first, second] = recordedAddresses();
+  const refs: WalletReference[] = [["a", "Main wallet", first!], ["b", "main wallet", second!]].map(([id, name, address]) => ({ id: id!, name: name!, address: address!, kind: "phrase", index: 0, createdAt: "2026-01-01" }));
+  const data = await loadWalletData(net, refs);
+  render(<><WalletSelect net={net} data={data} selectedWalletId="a" onSelectWallet={() => {}} hideBalances />
+    <WalletOverview net={net} data={data} selectedWalletId="a" onSelectWallet={() => {}} heldIds={new Set(["a", "b"])} onOpenWallet={() => {}} onWallets={() => {}} onGovernance={() => {}} hideBalances /></>);
+  expect(Array.from(screen.getByRole<HTMLSelectElement>("combobox", { name: "Wallet" }).options, option => option.textContent)).toEqual(["Main wallet (1)", "main wallet (2)"]);
+  expect(screen.getAllByRole("button", { name: /^Open / }).map(row => row.getAttribute("aria-label"))).toEqual(["Open Main wallet (1), In portfolio", "Open main wallet (2), In portfolio"]);
+  fireEvent.click(screen.getByRole("button", { name: /choose a wallet/ }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Wallets" })).getByRole("button", { name: /main wallet \(2\)/ }));
+  expect(screen.getByRole("button", { name: "Showing main wallet (2), choose a wallet" })).toBeTruthy();
+  expect(document.querySelector(".wt-preview-identity")!.textContent).toContain("main wallet (2)");
 });

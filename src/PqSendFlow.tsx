@@ -30,6 +30,7 @@ import "./transfer-pages.css";
 import type { Contact, WalletReference } from "./storage";
 import type { AccountOperations } from "./walletOperations";
 import { shortAddress } from "./WalletPages";
+import { listedName } from "./walletNames";
 import { addressProblem, formatAmount, safeText } from "./walletData";
 import "./wallet-flows.css";
 
@@ -37,7 +38,8 @@ type Entry = TransferEntry & { id: string };
 const entry = (): Entry => ({ id: crypto.randomUUID(), recipient: "", amount: "" });
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
-type RecipientGroup = { label: string; items: readonly (WalletReference | Contact)[] };
+/** `listed`: the name as the lists show it, where it differs (walletNames.ts). */
+type RecipientGroup = { label: string; items: readonly ((WalletReference | Contact) & { listed?: string })[] };
 
 function RecipientField({ row, number, groups, privateMode, recipients, open, toggle, onAddress }: {
   row: Entry; number?: number; groups: readonly RecipientGroup[]; privateMode: boolean;
@@ -51,7 +53,8 @@ function RecipientField({ row, number, groups, privateMode, recipients, open, to
   const pickerLabel = "Choose from contacts and wallets" + (number ? ` for recipient ${number}` : "");
   const matches = privateMode || open || !row.recipient || problem ? [] :
     groups.flatMap(group => group.items.filter(item => item.address === row.recipient));
-  const match = matches.length === 1 ? matches[0] : null;
+  // An address that is both an own wallet and a contact is named as the wallet.
+  const match = matches.find(item => "kind" in item) ?? (matches.length === 1 ? matches[0] : null);
   const field = useRef<HTMLInputElement>(null);
 
   return <div className="field" onKeyDown={event => {
@@ -73,7 +76,7 @@ function RecipientField({ row, number, groups, privateMode, recipients, open, to
           const Icon = "kind" in item ? WalletIcon : ContactIcon;
           return <button type="button" key={item.id} onClick={() => { onAddress(item.address); field.current?.focus(); }}>
             <span className="mini-avatar" aria-hidden="true"><Icon name={item.name} value={item.icon} /></span>
-            <span>{item.name}<small>{privateMode ? "••••••••" : item.address}</small></span>
+            <span>{item.listed ?? item.name}<small>{privateMode ? "••••••••" : item.address}</small></span>
           </button>;
         })}
         {!group.items.length && <p>No contacts saved yet.</p>}
@@ -82,7 +85,7 @@ function RecipientField({ row, number, groups, privateMode, recipients, open, to
     {match && <div className="send-contact" role="status">
       <span className="mini-avatar" aria-hidden="true">{"kind" in match
         ? <WalletIcon name={match.name} value={match.icon} /> : <ContactIcon name={match.name} value={match.icon} />}</span>
-      {"kind" in match ? match.kind === "watch" ? "Tracked wallet" : "My wallet" : "Saved as"} <strong>{match.name}</strong>
+      {"kind" in match ? match.kind === "watch" ? "Tracked wallet" : "My wallet" : "Saved as"} <strong>{match.listed ?? match.name}</strong>
     </div>}
   </div>;
 }
@@ -258,8 +261,9 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
   const needsAddress = !recipients.ready;
   const needsAmount = entries.some(row => !row.amount.trim());
   const senders = wallets.filter(wallet => wallet.kind === "phrase");
-  const own = senders.filter(wallet => wallet.address !== selected.address);
-  const tracked = wallets.filter(wallet => wallet.kind === "watch");
+  const listed = (wallet: WalletReference) => ({ ...wallet, listed: listedName(wallet, wallets) });
+  const own = senders.filter(wallet => wallet.address !== selected.address).map(listed);
+  const tracked = wallets.filter(wallet => wallet.kind === "watch").map(listed);
   const groups: RecipientGroup[] = [
     ...(own.length ? [{ label: "My wallets", items: own }] : []),
     ...(tracked.length ? [{ label: "Tracked wallets", items: tracked }] : []),
@@ -547,7 +551,7 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
             <span className="wallet-avatar" aria-hidden="true"><WalletIcon name={selected.name} value={selected.icon} /></span>
             <div><span>From</span>{onFrom && senders.length > 1
               ? <select aria-label="From wallet" disabled={fromPending} value={walletId} onChange={event => changeSender(event.target.value)}>
-                {senders.map(wallet => <option value={wallet.id} key={wallet.id}>{wallet.name}{privateMode ? "" : ` · ${shortAddress(wallet.address)}`}</option>)}
+                {senders.map(wallet => <option value={wallet.id} key={wallet.id}>{listedName(wallet, wallets)}{privateMode ? "" : ` · ${shortAddress(wallet.address)}`}</option>)}
               </select>
               : <strong>{selected.name}</strong>}</div>
             <small>{privateMode ? "••••" : balance === undefined ? "Balance unavailable" : `${formatAmount(net, balance)} available`}</small>

@@ -20,6 +20,7 @@ import { activityRowsOf, incomingLockRows } from "./activityRows";
 import { typeLabel, type ActivityLine, type ActivityRow } from "./activityDetail";
 import { activityAddress, useActivityNames } from "./activityNames";
 import { formatAmount, historyOf, safeText, type WalletData, type WalletView } from "./walletData";
+import { listedName } from "./walletNames";
 import { WalletScopePicker, scopedWalletId, type WalletScope } from "./WalletScopePicker";
 import { entriesNotShown } from "./shared/wallet-ops/copy";
 import { nativeTicker } from "./shared/wallet-ops/ticker";
@@ -36,7 +37,8 @@ const hidden = "••••";
 
 export function WalletSelect(props: WalletPageProps) {
   if (props.fixedWallet || props.data.wallets.length < 2) return null;
-  return <label className="wallet-select">Wallet<select value={props.selectedWalletId} onChange={event => props.onSelectWallet(event.target.value)}>{props.data.wallets.map(wallet => <option key={wallet.ref.id} value={wallet.ref.id}>{wallet.ref.name}</option>)}</select></label>;
+  const refs = props.data.wallets.map(wallet => wallet.ref);
+  return <label className="wallet-select">Wallet<select value={props.selectedWalletId} onChange={event => props.onSelectWallet(event.target.value)}>{props.data.wallets.map(wallet => <option key={wallet.ref.id} value={wallet.ref.id}>{listedName(wallet.ref, refs)}</option>)}</select></label>;
 }
 
 /**
@@ -109,7 +111,8 @@ export function WalletOverview(props: WalletPageProps & {
   const [scope, setScope] = useState<WalletScope>("all");
   const held = props.heldIds;
   const tracked = (id: string) => held !== undefined && !held.has(id);
-  const wallets = props.data.wallets.map(({ ref }) => ({ id: ref.id, name: ref.name, icon: ref.icon, detail: tracked(ref.id) ? "Tracked" : "Wallet" }));
+  const refs = props.data.wallets.map(({ ref }) => ref);
+  const wallets = refs.map(ref => ({ id: ref.id, name: ref.name, listed: listedName(ref, refs), icon: ref.icon, detail: tracked(ref.id) ? "Tracked" : "Wallet" }));
   const scoped = props.data.wallets.find(wallet => wallet.ref.id === scopedWalletId(scope));
   const counted = props.data.wallets.filter(wallet => !tracked(wallet.ref.id));
   const total = counted.reduce((sum, wallet) => sum + wallet.balance, 0n);
@@ -136,7 +139,7 @@ export function WalletOverview(props: WalletPageProps & {
     </section>
     {preview && previewProps ? <>
       <div className="wt-preview-identity">
-        <span className="wt-icon"><WalletIcon name={preview.ref.name} value={preview.ref.icon} /></span><strong>{preview.ref.name}</strong>
+        <span className="wt-icon"><WalletIcon name={preview.ref.name} value={preview.ref.icon} /></span><strong>{listedName(preview.ref, refs)}</strong>
         {tracked(preview.ref.id) && <small>Tracked · View only</small>}
         {!props.hideBalances && <code>{shortAddress(preview.ref.address)}</code>}
       </div>
@@ -146,10 +149,11 @@ export function WalletOverview(props: WalletPageProps & {
       {props.data.wallets.map(({ ref, balance }) => {
         const kind = tracked(ref.id) ? "Tracked · View only" : "In portfolio";
         const value = props.hideBalances ? hidden : formatAmount(props.net, balance);
-        const label = props.hideBalances ? `Open ${ref.name}, ${kind}` : `Open ${ref.name}, ${kind}, ${shortAddress(ref.address)}, ${value}`;
+        const name = listedName(ref, refs);
+        const label = props.hideBalances ? `Open ${name}, ${kind}` : `Open ${name}, ${kind}, ${shortAddress(ref.address)}, ${value}`;
         return <button type="button" key={ref.id} aria-label={label} onClick={() => props.onOpenWallet(ref.id)}>
           <span className="wt-icon"><WalletIcon name={ref.name} value={ref.icon} /></span>
-          <span><strong>{ref.name}</strong>{!props.hideBalances && <code>{shortAddress(ref.address)}</code>}</span>
+          <span><strong>{name}</strong>{!props.hideBalances && <code>{shortAddress(ref.address)}</code>}</span>
           <small>{kind}</small>
           <strong>{value}</strong>
           <ChevronRight size={16} aria-hidden="true" />

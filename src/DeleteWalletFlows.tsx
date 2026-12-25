@@ -58,10 +58,12 @@ function firstAddressNote(count: number): string {
  * wallet's password there. A deletion that removed the keystore but could not save the wallet list
  * ends that offer for as long as the flow is open: the reveal has no stored words to read then.
  */
-export function DeleteWalletFlow({ wallet, kindLabel, privateMode, sharedFirstAddress, phraseOffered, onShowPhrase, onVerifyPassword, onDelete, onExit }: {
-  wallet: WalletReference; kindLabel: string; privateMode: boolean; sharedFirstAddress: number; phraseOffered: boolean;
+export function DeleteWalletFlow({ wallet, listed, kindLabel, privateMode, sharedFirstAddress, phraseOffered, onShowPhrase, onVerifyPassword, onDelete, onExit }: {
+  wallet: WalletReference; listed?: string; kindLabel: string; privateMode: boolean; sharedFirstAddress: number; phraseOffered: boolean;
   onShowPhrase: () => void; onVerifyPassword?: (password: string) => Promise<void>; onDelete: DeleteWallets; onExit: () => void;
 }) {
+  // The name as the lists showed it when the flow opened: the list is another one once the wallet is deleted.
+  const [name] = useState(listed ?? wallet.name);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -106,19 +108,19 @@ export function DeleteWalletFlow({ wallet, kindLabel, privateMode, sharedFirstAd
   }
   return <Flow title="Delete this wallet" steps={STEPS} current={step} onStep={busy || step === 2 ? undefined : next => { setStep(next); setError(""); }} onExit={busy ? undefined : onExit} outcome={step === 2 ? "success" : undefined}>
     {step === 0 ? <div className="flow-form">
-        <dl className="flow-facts"><div><dt>Wallet name</dt><dd><strong>{wallet.name}</strong></dd></div><div><dt>Wallet type</dt><dd><strong>{kindLabel}</strong></dd></div>{wallet.address && <div><dt>Address</dt><dd><code>{shownAddress(wallet.address, privateMode)}</code></dd></div>}</dl>
+        <dl className="flow-facts"><div><dt>Wallet name</dt><dd><strong>{name}</strong></dd></div><div><dt>Wallet type</dt><dd><strong>{kindLabel}</strong></dd></div>{wallet.address && <div><dt>Address</dt><dd><code>{shownAddress(wallet.address, privateMode)}</code></dd></div>}</dl>
         <p className="flow-intro">{REVIEW[wallet.kind]}</p>
         {sharedFirstAddress > 0 && <p className="flow-note">{firstAddressNote(sharedFirstAddress)}</p>}
         {wallet.alerts && <p className="flow-note">Its alerts stop, and its notification settings are deleted with it.</p>}
         <div className="flow-actions"><button className="button button-ghost" onClick={onExit}>Cancel</button><button className="button button-primary" onClick={() => setStep(1)}>Continue <ArrowRight size={16} /></button></div></div>
-      : step === 1 ? <form className="flow-form" onSubmit={confirm}><span className="flow-symbol danger-text"><Trash2 size={24} /></span><h3 className="flow-question" ref={question} tabIndex={-1}>{`Delete ${wallet.name} now? This cannot be undone.`}</h3>
+      : step === 1 ? <form className="flow-form" onSubmit={confirm}><span className="flow-symbol danger-text"><Trash2 size={24} /></span><h3 className="flow-question" ref={question} tabIndex={-1}>{`Delete ${name} now? This cannot be undone.`}</h3>
         {phrase && <p className="flow-note">Make sure you have its recovery phrase. Without it, this wallet cannot be opened again.</p>}
         {offered && <p className="flow-note">Not sure you wrote it down? Cancel, then show its words with your profile password from the wallet's page or its line in Settings.</p>}
         {offered && <button type="button" className="button button-secondary" disabled={busy} onClick={onShowPhrase}><FileKey size={16} /> Show recovery phrase</button>}
         {needsPassword && <label className="field"><span>Profile password</span><input ref={passwordField} type="password" autoComplete="current-password" disabled={busy} /></label>}
         {error && <p className="flow-error" role="alert">{error}</p>}
         <div className="flow-actions"><button type="button" className="button button-ghost" disabled={busy} onClick={onExit}>Cancel</button><button type="submit" className="button button-danger" disabled={busy}>{busy ? DELETING : "Delete this wallet"}</button></div></form>
-      : <div className="flow-result" role="status"><span className="flow-result-icon"><Check size={32} /></span><h3>Wallet deleted.</h3><p>{`${wallet.name} was deleted from this profile and this device.`}</p><div className="flow-actions"><button className="button button-primary" onClick={onExit}>Done <ArrowRight size={16} /></button></div></div>}
+      : <div className="flow-result" role="status"><span className="flow-result-icon"><Check size={32} /></span><h3>Wallet deleted.</h3><p>{`${name} was deleted from this profile and this device.`}</p><div className="flow-actions"><button className="button button-primary" onClick={onExit}>Done <ArrowRight size={16} /></button></div></div>}
   </Flow>;
 }
 

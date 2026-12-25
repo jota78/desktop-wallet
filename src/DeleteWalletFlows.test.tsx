@@ -441,3 +441,15 @@ test("merge keeps what an earlier run deleted, and takes what is still unsaved o
   expect(merge(null, first)).toBe(first);
   expect(merge(first, { deleted: ["b"], unsaved: [], kept: ["c"], keystoreError: { reason: "y" } })).toEqual({ deleted: ["a", "b"], unsaved: [], kept: ["c"], keystoreError: { reason: "y" } });
 });
+
+test("a wallet that shares its name is deleted under the name the lists show, also once the list is another one", async () => {
+  const { view, props } = { props: { wallet: MAIN, kindLabel: "Wallet", privateMode: true, sharedFirstAddress: 0, phraseOffered: false, onExit: vi.fn(), onShowPhrase: vi.fn(), onDelete: vi.fn<DeleteWallets>(async () => ({ deleted: [MAIN.id], unsaved: [], kept: [] })) }, view: render(<></>) };
+  view.rerender(<DeleteWalletFlow {...props} listed="Main (2)" />);
+  expect(facts()[0]).toEqual(["Wallet name", "Main (2)"]);
+  toConfirm();
+  expect(screen.getByRole("heading", { name: "Delete Main (2) now? This cannot be undone." })).toBeTruthy();
+  fireEvent.click(danger());
+  await screen.findByText("Wallet deleted.");
+  view.rerender(<DeleteWalletFlow {...props} listed="Main" />);
+  expect(screen.getByText("Main (2) was deleted from this profile and this device.")).toBeTruthy();
+});

@@ -1431,3 +1431,22 @@ test("a relay outage stops a large batch after the in-flight group and retry che
   await waitFor(() => expect(result.current.ready).toBe(true));
   expect(resolveName).toHaveBeenCalledTimes(260);
 });
+
+test("wallets that share a name are numbered in both pickers of Send, also with hidden balances", () => {
+  const props = sendProps();
+  const wallets: WalletReference[] = [WALLET, { ...SECOND_WALLET, id: "savings", name: "Savings" }, { ...SECOND_WALLET, name: "main" }, { ...SECOND_WALLET, id: "tracked", kind: "watch", name: "Main" }];
+  render(<PqSendFlow {...props} contacts={[]} privateMode wallets={wallets} />);
+  const sender = screen.getByRole<HTMLSelectElement>("combobox", { name: "From wallet" });
+  expect(Array.from(sender.options, option => option.textContent)).toEqual(["Main (1)", "Savings", "main (2)"]);
+  fireEvent.click(button("Choose from contacts and wallets"));
+  const rows = (group: string) => within(screen.getByRole("group", { name: group })).getAllByRole("button").map(row => row.lastElementChild!.textContent);
+  expect(rows("My wallets")).toEqual(["Savings••••••••", "main (2)••••••••"]);
+  expect(rows("Tracked wallets")).toEqual(["Main (3)••••••••"]);
+});
+
+test("an address that is both an own wallet and a contact is named as the wallet", () => {
+  const props = sendProps();
+  render(<PqSendFlow {...props} contacts={[{ ...CONTACT, address: SECOND }]} />);
+  fireEvent.change(screen.getByLabelText("Recipient address"), { target: { value: SECOND } });
+  expect(document.querySelector(".send-contact")?.textContent).toMatch(/My wallet Other wallet$/);
+});
