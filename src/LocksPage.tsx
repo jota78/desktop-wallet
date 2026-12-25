@@ -3,7 +3,7 @@
 // goes through the wallet's own review and signing. A new secret exists only in this page's memory: it is shown once,
 // to be copied, and is never saved or logged.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, CalendarClock, Inbox, KeyRound } from "lucide-react";
 import { errorText } from "./network";
 import { CLAIM_MAX, htlcClaimRequest, htlcLockRequest, htlcRefundRequest, ROOT_ASSET_ID, shownAsset, timeLockClaimRequest, timeLockTransferRequest, type AssetRef } from "./assetOps";
@@ -11,6 +11,7 @@ import { unlockText } from "./activityDetail";
 import { readAccountLocksFrom, readLock, slotAt, type AccountLock, type AssetRelease } from "./chainReads";
 import { pqCommand, pqErrorText } from "./pqKeys";
 import { AssetSelect, Confirm, Facts, Field, Loading, Memo, Note, RecipientField, RequestFlow, Section, Unavailable, useChain, useHeldAssets, useRelease, type DataProps } from "./requestKit";
+import { useOperationRead } from "./useOperationRead";
 import { useRecipientNames } from "./recipientNames";
 import { RecipientImport } from "./RecipientImport";
 import { filled } from "./recipientList";
@@ -352,13 +353,15 @@ function HtlcLockFlow(props: DataProps) {
 function HtlcClaimFlow({ lock, ...props }: DataProps & { lock: AccountLock }) {
   const [secret, setSecret] = useState("");
   const [memo, setMemo] = useState("");
-  const detail = useChain(props.operations, [lock.id, props.height], reader => readLock(reader, lock.id), "The lock could not be read.");
-  const expired = detail.data?.expiryFinal === true;
+  // A new block asks again after the read under way, so an answer slower than a block still shows.
+  const read = useCallback(() => props.operations.read(reader => readLock(reader, lock.id)), [props.operations, lock.id]);
+  const { value: detail } = useOperationRead(read, "The lock could not be read.", props.height);
+  const expired = detail?.expiryFinal === true;
   return <RequestFlow {...props} title={`Claim a hash lock of ${safe(lock.asset.symbol)}`} form={{ id: lock.id, secret, memo }} ready={!expired && /^[0-9a-fA-F]{64}$/.test(secret.trim())}
     make={() => htlcClaimRequest(props.operations.platform, refOf(lock), lock.id, secret, memo)}>
     <Facts label="The lock" rows={[
       { label: "Amount", value: lockLine(lock) }, { label: "Asset id", value: lock.asset.id, mono: true }, { label: "Lock id", value: lock.id, mono: true }, { label: "From", value: lock.sender, mono: true },
-      ...(detail.data?.expiryHeight != null ? [{ label: "Claim before block", value: String(detail.data.expiryHeight) }] : []),
+      ...(detail?.expiryHeight != null ? [{ label: "Claim before block", value: String(detail.expiryHeight) }] : []),
     ]} />
     {expired && <p className="flow-error" role="alert">This hash lock has expired, so it can no longer be claimed.</p>}
     <Note>Claiming writes the secret into the transaction, and then everybody can read it.</Note>

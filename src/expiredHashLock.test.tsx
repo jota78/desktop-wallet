@@ -91,3 +91,20 @@ test("the check before signing refuses an expired hash lock and takes an open on
   await expect(claim.precheck!(lockReader([], { state: "open", expiry_height: 30, expiry_final: true }) as never, FUNDED_ADDRESS)).rejects.toThrow(/expired/);
   await expect(claim.precheck!(lockReader([], { state: "open", expiry_height: 30, expiry_final: false }) as never, FUNDED_ADDRESS)).resolves.toBeUndefined();
 });
+
+test("a lock that is read slower than the blocks come still shows until when it can be claimed", async () => {
+  const { props, reader, view } = lockPage({ kind: "htlc-claim", operation: { asset: GOLD.id, lockId: LOCK, secret: SECRET } }, [wireLock({ kind: "htlc", claimable_now: true })], { expiry_height: 90, expiry_final: false });
+  const button = await claimButton();
+  const answers: (() => void)[] = [];
+  const post = reader.post;
+  reader.post = async (base, route, body) => {
+    if (route === "/lock") await new Promise<void>(done => answers.push(done));
+    return post(base, route, body);
+  };
+  fireEvent.click(button);
+  await waitFor(() => expect(answers).toHaveLength(1));
+  view.rerender(<LocksPage {...props} height={41n} />);
+  answers[0]();
+  expect(await screen.findByText(/Claim before block/)).toBeTruthy();
+  await waitFor(() => expect(answers).toHaveLength(2));
+});
