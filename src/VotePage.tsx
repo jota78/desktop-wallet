@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Amount } from "./amount";
 import { walletCopy as copy } from "./shared/wallet-ops/copy";
@@ -18,6 +18,7 @@ type VotePageProps = Omit<OperationScreenProps, "onExit"> & {
 };
 type Options = Awaited<ReturnType<OperationScreenProps["operations"]["votingOptions"]>>;
 type Action = "vote" | "withdraw" | null;
+const JAIL_READ_MS = 60_000;
 
 export function VotePage(props: VotePageProps) {
   const [revision, setRevision] = useState(0);
@@ -80,6 +81,7 @@ function VoteFlow(props: VotePageProps & {
   const { options: { validators: listed, rules, identity }, wallet, editing, allowed, onAction, onExit } = props;
   const [checked, setChecked] = useState<Options["validators"] | null>(null);
   const [unverified, setUnverified] = useState<readonly string[]>([]);
+  const jailRead = useRef(new Map<string, number>());
   const validators = checked ?? listed;
   const view = wallet?.data.wallets.find(item => item.ref.id === wallet.selectedWalletId);
   const vote = useVoteForm(rules, validators);
@@ -93,14 +95,18 @@ function VoteFlow(props: VotePageProps & {
   // Keep the draft identities and shares fixed. Only a fresh match for both
   // the name and the address can confirm a selected validator.
   async function refresh() {
-    const latest = await props.operations.votingValidators(names);
+    // Who is jailed takes one request for each name, so what was read within the last minute stands.
+    const now = Date.now();
+    const ask = names.filter(name => !(now - (jailRead.current.get(name) ?? -Infinity) < JAIL_READ_MS));
+    const latest = await props.operations.votingValidators(ask);
+    for (const name of ask) jailRead.current.set(name, now);
     const byName = new Map(latest.map(item => [item.name, item]));
     const verified = new Set<string>();
     const updated = validators.map(item => {
       const fresh = byName.get(item.name);
       if (fresh?.address !== item.address) return item;
       verified.add(item.name);
-      return fresh;
+      return item.jailedUntilRound === undefined || ask.includes(item.name) ? fresh : { jailedUntilRound: item.jailedUntilRound, ...fresh };
     });
     return { updated, missing: names.filter(name => !verified.has(name)) };
   }

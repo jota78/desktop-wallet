@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { VotePage, voteGuidance, voteMinimum } from "./VotePage";
 import { toPqError } from "./pqKeys";
 import { forgetUnresolved } from "./shared/wallet-ops/transferSession";
@@ -82,6 +82,30 @@ test("the review names a jailed validator and still lets the vote be signed, and
   fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
   await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Sign and send" })));
   expect(flow.command.mock.calls.filter(([name]) => name === "id_draft_sign")).toHaveLength(1);
+});
+
+test("who is jailed is read once a minute, not again for a signature right after the review", async () => {
+  const flow = testOperationScreen({ kind: "vote", operation: { entries } });
+  const { operations } = flow.props;
+  operations.votingOptions.mockResolvedValue(options);
+  // Like the reader: it says who is jailed only for the names it was asked about.
+  operations.votingValidators.mockImplementation((async (chosen: readonly string[] = []) =>
+    options.validators.map(item => chosen.includes(item.name) && item.name === "alder" ? { ...item, jailedUntilRound: 1210 } : item)) as never);
+  const clock = vi.spyOn(Date, "now");
+  const start = Date.now();
+  const sign = await reviewPicks(flow);
+  const review = within(screen.getByLabelText("What you sign"));
+  expect(review.getByRole("status").textContent).toBe(jailedNote);
+  await act(async () => fireEvent.click(sign));
+  expect(flow.command.mock.calls.filter(([name]) => name === "id_draft_sign")).toHaveLength(1);
+  expect(operations.votingValidators.mock.calls).toEqual([[["alder", "balsam"]], [[]]]);
+  cleanup();
+  operations.votingValidators.mockClear();
+  const later = await reviewPicks(flow);
+  clock.mockReturnValue(start + 61_000 + 60_000);
+  await act(async () => fireEvent.click(later));
+  expect(operations.votingValidators.mock.calls).toEqual([[["alder", "balsam"]], [["alder", "balsam"]]]);
+  clock.mockRestore();
 });
 
 test("a validator jailed after the review was shown stops the signature once, with the note", async () => {
