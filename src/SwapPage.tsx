@@ -103,6 +103,8 @@ function MakeOffer(props: DataProps) {
   const [copied, setCopied] = useState("");
   const [lookAlikeSeen, setLookAlikeSeen] = useState(false);
   const held = useRef<{ draft: number | null; link: number | null }>({ draft: null, link: null });
+  // Which preparation is still wanted: a lock, leaving the page and a newer start end the one before.
+  const run = useRef(0);
 
   async function dispose() {
     const { draft, link } = held.current;
@@ -112,8 +114,8 @@ function MakeOffer(props: DataProps) {
   }
   // A lock wipes the keys and the drafts with them: the review goes, what was typed stays.
   useEffect(() => {
-    const unsubscribe = subscribeLocks(() => { void dispose(); setReview(null); setBusy(false); });
-    return () => { unsubscribe(); void dispose(); };
+    const unsubscribe = subscribeLocks(() => { run.current += 1; void dispose(); setReview(null); setBusy(false); });
+    return () => { run.current += 1; unsubscribe(); void dispose(); };
   }, []);
 
   // Invalidate a staged review as soon as the chain reaches the block before expiry.
@@ -140,10 +142,12 @@ function MakeOffer(props: DataProps) {
   }
 
   async function prepare() {
+    const mine = ++run.current;
+    const wanted = () => run.current === mine;
     setBusy(true); setProblem("");
     try {
       operations.requireIdentity();
-      if (!operations.isUnlocked()) await operations.unlock(() => true);
+      if (!operations.isUnlocked()) await operations.unlock(wanted);
       const pin = operations.pin();
       if (pin === null) throw new Error("This network's chain is not confirmed yet. Confirm the network first.");
       if (!isId(wantId)) throw new Error("Choose the asset you want, or enter its id (64 digits, 0 to 9 and a to f).");
@@ -163,14 +167,20 @@ function MakeOffer(props: DataProps) {
       const freshExpiryProblem = offerExpiryProblem(expiry, freshHeight);
       if (freshExpiryProblem) throw new Error(freshExpiryProblem);
       const terms = { give: { asset: give.id, amount: giveUnits }, want: { asset: want.id, amount: wantUnits }, expiryHeight: Number(expiry), makerNonce: record.nonce.toString() };
+      if (!wanted()) return;
       await dispose();
       // The account's current record says which keys sign the offer (a rotated, second-key or multisig account is not signed by this wallet's own key alone).
       const key = await operations.signingKey(record);
       if (key === undefined) throw new Error("The wallet is locked. Review again to continue.");
+      if (!wanted()) return;
       const link = await openLink(operations.platform, operations.profileId);
+      // Nobody would close it later: the page or the wallet closed meanwhile.
+      if (!wanted()) { await closeLink(operations.platform, link.link); return; }
       held.current.link = link.link;
       const made = await readDraft<{ kind: string; id: string; maker: string; give: { asset: string; amount: string }; want: { asset: string; amount: string }; expiryHeight: number; makerNonce: string } & TrustedChain>(
         operations.platform, "id_draft_offer", { link: link.link, key, terms: JSON.stringify(terms) });
+      // Closing the link dropped this draft with it.
+      if (!wanted()) return;
       held.current.draft = made.draft;
       const shown = made.preview;
       const why = previewChainProblem(shown, pin, link);
@@ -180,7 +190,7 @@ function MakeOffer(props: DataProps) {
         || !/^[0-9a-f]{64}$/.test(shown.id)) throw new Error("The preview shows a different offer. Nothing was signed.");
       setLookAlikeSeen(false);
       setReview({ draft: made.draft, link, terms, id: shown.id, carry: record.authentication.state === "none", names: { [give.id]: give, [want.id]: want } });
-    } catch (reason) { await dispose(); setProblem(pqErrorText(reason, "The offer could not be prepared.")); } finally { setBusy(false); }
+    } catch (reason) { if (wanted()) { await dispose(); setProblem(pqErrorText(reason, "The offer could not be prepared.")); } } finally { if (wanted()) setBusy(false); }
   }
 
   async function sign(current: Review) {
@@ -247,7 +257,7 @@ function MakeOffer(props: DataProps) {
   }
 
   return <Section title="Make an offer" onExit={props.onExit}>
-    <form className="flow-form swap-form" onSubmit={event => { event.preventDefault(); void prepare(); }}>
+    <form onSubmit={event => { event.preventDefault(); void prepare(); }}><fieldset className="flow-form swap-form transaction-fields" disabled={busy}>
       <Note>Set the terms, then sign a file to share. Nothing goes to the network until someone accepts your offer.</Note>
       {error && <Loading error={error} />}
       <div className="swap-terms">
@@ -276,7 +286,7 @@ function MakeOffer(props: DataProps) {
       <Note>The expiry block is the first block that excludes the offer; the last block a taker can fill it is one block earlier. {props.height !== undefined ? `Current block: ${props.height.toLocaleString("en")}. ` : "Current block height is unavailable until the network syncs. "}{release ? `A block takes ${release.blockTime} seconds. ` : ""}This offer uses your account’s current transaction number. Sending another transaction from this account cancels it.</Note>
       {problem && <p className="flow-error" role="alert">{operationMessage(problem, props.privateMode)}</p>}
       <button className="button button-primary" type="submit" disabled={busy || giveAmount.trim() === "" || wantAmount.trim() === "" || expiry.trim() === "" || (wantPick === OTHER && wantOther.trim() === "")}>{busy ? "Working…" : "Review the offer"}</button>
-    </form>
+    </fieldset></form>
   </Section>;
 }
 

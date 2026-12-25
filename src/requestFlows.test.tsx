@@ -582,6 +582,36 @@ test("making a swap offer fails closed without a live height, refreshes before r
   expect(screen.queryByRole("button", { name: "Sign the offer" })).toBeNull();
 });
 
+test("an offer left while it is being prepared leaves no node link open", async () => {
+  const made = account({}, { reader: lockReader([]) });
+  vi.spyOn(made.props.operations, "pin").mockReturnValue(pin);
+  const answers = made.command.getMockImplementation()!;
+  let opened!: () => void;
+  const opening = new Promise<void>(resolve => { opened = resolve; });
+  let links = 0;
+  made.command.mockImplementation((async (name: string, args: Record<string, unknown>) => {
+    if (name === "id_link_open") { await opening; links += 1; }
+    if (name === "id_link_close") links -= 1;
+    return answers(name, args);
+  }) as never);
+  render(<SwapPage {...made.props} height={40n} />);
+  fireEvent.click(screen.getByRole("button", { name: "Make an offer" }));
+  await within(screen.getByLabelText("You want")).findByRole("option", { name: /GOLD/ });
+  fireEvent.change(screen.getByLabelText("Amount you give in ROOT"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("You want"), { target: { value: GOLD.id } });
+  fireEvent.change(screen.getByLabelText("Amount you want"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Expiry block"), { target: { value: "50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review the offer" }));
+  await waitFor(() => expect(made.command).toHaveBeenCalledWith("id_link_open", expect.anything()));
+  // What is typed rests while the review is made from it.
+  expect(screen.getByLabelText<HTMLInputElement>("Amount you want").matches(":disabled")).toBe(true);
+  cleanup();
+  opened();
+  await waitFor(() => expect(made.command).toHaveBeenCalledWith("id_link_close", expect.anything()));
+  expect(links).toBe(0);
+  expect(made.command).not.toHaveBeenCalledWith("id_draft_offer", expect.anything());
+});
+
 test("giving the selected want asset restores an empty asset id field", async () => {
   const made = account({}, { reader: lockReader([]) });
   vi.spyOn(made.props.operations, "pin").mockReturnValue(pin);
