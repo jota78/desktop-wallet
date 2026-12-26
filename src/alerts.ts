@@ -250,7 +250,8 @@ export function createAlertReader(read: (address: string, page: number) => Promi
     }, records => {
       entry.scanning = null;
       // Oldest first, so the seen set drops the oldest ids when it is full.
-      const confirmed = records.filter(record => record.block !== undefined).reverse();
+      // A transfer that arrives between two page reads moves the rest by one, so a record can come twice.
+      const confirmed = [...new Map(records.filter(record => record.block !== undefined).map(record => [record.id, record])).values()].reverse();
       const before = entry.seen;
       const fresh = before ? confirmed.filter(record => !before.has(record.id)) : [];
       const seen = before ?? new Set<string>();

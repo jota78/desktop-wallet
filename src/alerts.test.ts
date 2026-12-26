@@ -347,6 +347,32 @@ test("more transfers than one page holds between two reads all alert, each once,
   expect(alerts).toHaveLength(1);
 });
 
+test("a transfer that arrives between two page reads makes no other alert twice, and alerts at the next wallet read", async () => {
+  const history = fakeHistory();
+  history.state.pageSize = 25;
+  history.pages.set(MAIN, [sent, funding]);
+  let late: TxRecord | null = null;
+  // The late transfer arrives once page 1 is read, so the last record of page 1 is the first of page 2.
+  const paged = async (address: string, page = 1): Promise<HistoryPage> => {
+    const got = await history.read(address, page);
+    if (late && page === 1) { history.pages.set(MAIN, [late, ...history.pages.get(MAIN)!]); late = null; }
+    return got;
+  };
+  const { reader: alerting, alerts } = reader({ ...history, read: paged });
+  alerting.update(read, [MAIN_TARGET()]);
+  await flush();
+  const burst = Array.from({ length: 30 }, (_, index): TxRecord => ({ ...funding, id: index.toString(16).padStart(2, "0").repeat(32) }));
+  history.pages.set(MAIN, [...burst, sent, funding]);
+  late = arrived();
+  alerting.update(moved(1n), [MAIN_TARGET()]);
+  await flush();
+  expect(alerts.map(fresh => fresh.map(alert => alert.key))).toEqual([[...burst].reverse().map(record => `${record.id}:w1`)]);
+  alerting.update(moved(2n), [MAIN_TARGET()]);
+  await flush();
+  expect(alerts).toHaveLength(2);
+  expect(alerts[1].map(alert => alert.key)).toEqual([`${"ab".repeat(32)}:w1`]);
+});
+
 test("an indexer that lags by several reads still alerts, whatever the balance and nonce do meanwhile", async () => {
   vi.useFakeTimers();
   try {
