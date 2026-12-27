@@ -1,5 +1,5 @@
 .flow-form { display: grid; gap: 22px; }
-.flow-intro { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.flow-intro { margin: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 14px; line-height: 1.65; }
 .flow-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 4px 0; }
 .flow-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 24px; border-top: 1px solid var(--line); }
 .flow-actions > :first-child:not(:last-child) { margin-right: auto; }

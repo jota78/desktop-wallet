@@ -60,4 +60,10 @@ describe("the app shell", () => {
     expect(rule(".nav-link", "(max-height: 640px) and (min-width: 801px)").getPropertyValue("height")).toBe("34px");
     expect(rule(".sidebar.is-expanded .nav-label, .sidebar.is-expanded .network-select small", "(max-height: 820px) and (min-width: 801px)").getPropertyValue("display")).toBe("none");
   });
+
+  test("keeps the two lists of wallets in their column, however long a name is", () => {
+    expect(rule(".rail-wallets").getPropertyValue("grid-template-columns")).toBe("minmax(0, 1fr)");
+    expect(rule(".wallet-detail-side").getPropertyValue("flex")).toBe("0 0 165px");
+    expect(rule(".wallet-detail-side").getPropertyValue("min-width")).toMatch(/^0(px)?$/);
+  });
 });
