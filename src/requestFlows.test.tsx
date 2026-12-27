@@ -204,6 +204,17 @@ test("making an asset asks for a name, a symbol and a supply, and names the docu
   fireEvent.change(screen.getByLabelText("Document address"), { target: { value: "http://example.org/a.json" } });
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(review.disabled).toBe(true);
+  // The box takes more than the 256 characters an address may have: a longer one is refused in words, never cut.
+  const address = screen.getByLabelText<HTMLInputElement>("Document address");
+  expect(address.maxLength).toBeGreaterThan(256);
+  fireEvent.change(screen.getByLabelText("Document content hash"), { target: { value: "ab".repeat(32) } });
+  const long = (length: number) => "https://example.org/".padEnd(length, "a");
+  fireEvent.change(address, { target: { value: long(256) } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(review.disabled).toBe(false);
+  fireEvent.change(address, { target: { value: long(257) } });
+  expect(screen.getByRole("alert").textContent).toContain("at most 256 characters");
+  expect(review.disabled).toBe(true);
 });
 
 test("initial distribution keeps the visible row number and clears corrected field errors", () => {
@@ -1306,6 +1317,7 @@ test("changing the document of an asset to the one it has is stopped on the Deta
   expect(screen.queryByText("Enter a new address or hash.")).toBeNull();
   expect(screen.getByRole("alert").textContent).toBe(sentence);
   expect(review.disabled).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>("Document address").maxLength).toBeGreaterThan(256);
   // Spaces around the address do not make it another one.
   fireEvent.change(screen.getByLabelText("Document address"), { target: { value: "  https://example.org/gold.json " } });
   expect(review.disabled).toBe(true);
