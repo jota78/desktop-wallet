@@ -33,6 +33,30 @@ test("follows a profile from connecting to live, and reads as stalled after thre
   expect(changes).toHaveBeenCalled();
 });
 
+test("a node that is still catching up reads as syncing, not as up to date", () => {
+  vi.useFakeTimers();
+  const store = createConnection();
+  const read = (height: bigint, synced: boolean) => { store.answered(height, synced); return store.getSnapshot().state; };
+  store.connecting(RELAY, null);
+  store.connected(NETHASH, 1_000n, 8, false);
+  // One such answer alone can be a block on its way.
+  expect(store.getSnapshot().state).toBe("live");
+  expect(read(1_500n, false)).toBe("syncing");
+  expect(read(2_000n, false)).toBe("syncing");
+  expect(read(2_001n, true)).toBe("live");
+  expect(read(2_002n, false)).toBe("live");
+  expect(read(2_003n, true)).toBe("live");
+  // Without new blocks it is stalled, whatever the node says about its peers.
+  expect([read(2_004n, false), read(2_005n, false)]).toEqual(["live", "syncing"]);
+  vi.advanceTimersByTime(24_000);
+  expect(store.getSnapshot().state).toBe("stalled");
+  // A new connection does not count the answers of the one before.
+  store.connecting(RELAY, NETHASH);
+  store.connected(NETHASH, 2_006n, 8, false);
+  expect(store.getSnapshot().state).toBe("live");
+  expect(connectionStates.syncing.action).not.toMatch(/up to date/);
+});
+
 test("keeps the last error after the link recovers, and forgets it when the profile closes", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-28T12:00:00Z"));

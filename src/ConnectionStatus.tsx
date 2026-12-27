@@ -8,6 +8,7 @@ import "./connection-status.css";
 const icons: Record<Exclude<ConnectionState, "live">, LucideIcon> = {
   connecting: LoaderCircle,
   reconnecting: RefreshCw,
+  syncing: LoaderCircle,
   stalled: Pause,
   offline: Unlink,
   "untrusted-rpc": ShieldAlert
