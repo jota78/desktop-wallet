@@ -98,12 +98,14 @@ function isServerError(error: IceRootError): boolean {
 
 /**
  * A sentence for an error the holder should see. Node failures read the same everywhere; any
- * other SDK error keeps its own message after `fallback`, since it names the rule or the value
+ * other SDK error keeps its own message after `failure`, since it names the rule or the value
  * that was refused. An SDK message is always the SDK's own words: a node's text, when a refusal
  * carries one, stays in `details` and is never shown here. The wallet's own errors are sentences
  * already and are shown as they are.
  */
-export function errorText(error: unknown, fallback: string): string {
+export function errorText(error: unknown, failure: string): string {
+  // Pages give the sentence with or without its full stop; the reason follows a colon, so the stop goes.
+  const fallback = failure.replace(/\.$/, "");
   if (error instanceof ChainError) {
     switch (error.code) {
       case "unavailable": return error.message;

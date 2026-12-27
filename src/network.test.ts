@@ -23,6 +23,11 @@ test("recognises a reset devnet and says what went wrong in a sentence", () => {
   expect(errorText(new IceRootError("InvalidName", "names are 1 to 20 characters"), "Could not register")).toBe("Could not register: names are 1 to 20 characters.");
   expect(errorText(new Error("This recovery phrase belongs to another wallet."), "Could not sign")).toBe("This recovery phrase belongs to another wallet.");
   expect(errorText("thrown text", "Could not sign")).toBe("Could not sign.");
+  // A page may give its sentence with the full stop: it is written once, before the reason or at the end.
+  expect(errorText(new ChainError("refused", "refused", { status: 422 }), "The locks you made could not be read.")).toBe("The locks you made could not be read: the node refused the request.");
+  expect(errorText(new ChainError("bad-answer", "bad answer"), "The locks you made could not be read.")).toBe("The locks you made could not be read: the node's answer was not in the form this wallet reads.");
+  expect(errorText(new IceRootError("InvalidName", "names are 1 to 20 characters"), "The lock could not be read.")).toBe("The lock could not be read: names are 1 to 20 characters.");
+  expect(errorText("thrown text", "The lock could not be read.")).toBe("The lock could not be read.");
 });
 
 test("words the keystore's refusals for the holder", () => {
