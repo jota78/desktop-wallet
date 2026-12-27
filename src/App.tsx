@@ -55,6 +55,7 @@ import { defaultNetwork, errorText, changedIdentity, isNetworkChanged, isNodeFai
 import { lockAll } from "./keys";
 import { lockSettled, pqErrorText } from "./pqKeys";
 import { listOrphanKeystores, removeKeystore, removeProfileKeystores } from "./keystores";
+import { saveMetadataExport } from "./metadataExport";
 import { usePhraseOffer } from "./phraseOffer";
 import { ProfileChooser, Onboarding, type RemoveProfileAuth } from "./ProfileScreens";
 import { CreateWalletFlow } from "./CreateWallet";
@@ -930,14 +931,12 @@ export default function App() {
     catch { setToast("Clipboard unavailable"); }
   }
 
-  function downloadProfileMetadata(profile: UserProfile) {
+  /** False when the person cancelled the save dialog: nothing was written, and nothing is announced. */
+  async function exportProfileMetadata(profile: UserProfile): Promise<boolean> {
     const payload = { version: 3, exportedAt: new Date().toISOString(), profile };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url; link.download = "iceroot-wallet-metadata.json"; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!await saveMetadataExport(JSON.stringify(payload, null, 2))) return false;
     setToast("Profile metadata exported");
+    return true;
   }
 
   async function finishOnboarding(profileName: string, network: NetworkSetting, avatarId: string, backgroundId: string, backgroundMotion: boolean, password: string) {
@@ -1370,7 +1369,7 @@ export default function App() {
         {action?.kind === "network" ? <NetworkFlow key={`${devMode}:${action.choice}`} devMode={devMode} initialChoice={action.choice} current={activeProfile.network} currentName={chainName} pinned={activeProfile.network.nethash !== undefined || activeProfile.network.chainId !== undefined} onSwitch={switchNetwork} onExit={() => setAction(null)} />
           : action?.kind === "appearance" ? <AppearanceFlow name={state.profileName} avatarId={state.avatarId} backgroundId={activeProfile.backgroundId} backgroundMotion={activeProfile.backgroundMotion} onSave={saveAppearance} onPreview={setBackgroundPreview} onExit={() => { setBackgroundPreview(null); setAction(null); }} />
           : action?.kind === "changePassword" ? <ChangePasswordFlow profileName={state.profileName} onChangePassword={(oldPw, newPw) => changeProfilePassword(activeProfile.id, oldPw, newPw)} onExit={() => setAction(null)} />
-          : action?.kind === "exportData" ? <ExportMetadataFlow profileName={state.profileName} onVerify={password => verifyProfilePassword(activeProfile.id, password)} onExport={() => { downloadProfileMetadata(activeProfile); closeLocalData(); }} onExit={closeLocalData} />
+          : action?.kind === "exportData" ? <ExportMetadataFlow profileName={state.profileName} onVerify={password => verifyProfilePassword(activeProfile.id, password)} onExport={() => exportProfileMetadata(activeProfile)} onUnseen={message => { if (latestUnlocked.current) setToast(message); else setLockNotice(message); }} onExit={closeLocalData} />
           : action?.kind === "showPhrase" ? <ShowPhraseFlow key={`showPhrase-${action.wallet.id}`} profileId={activeProfile.id} wallet={action.wallet} onExit={() => setAction(null)} />
           : action?.kind === "track" ? <TrackWalletFlow net={net} wallets={state.profiles} onSave={async wallet => {
             await applyWalletChange({ kind: "addWallet", wallet, keepSelection: true });
@@ -1463,16 +1462,23 @@ function ExportMetadataFlow({
   profileName,
   onVerify,
   onExport,
+  onUnseen,
   onExit,
 }: {
   profileName: string;
   onVerify: (password: string) => Promise<void>;
-  onExport: () => void;
+  /** True once the file is written, false when the person cancelled the save dialog. */
+  onExport: () => Promise<boolean>;
+  /** Says why nothing was saved when a lock has closed this screen since. */
+  onUnseen: (message: string) => void;
   onExit: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"verifying" | "saving" | null>(null);
   const [error, setError] = useState("");
   const passwordField = useRef<HTMLInputElement>(null);
+  // The save dialog can outlast this screen: a lock closes the screen, not the dialog.
+  const shown = useRef(true);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
   useOnLock("close");
 
   async function submit(event: FormEvent) {
@@ -1483,35 +1489,41 @@ function ExportMetadataFlow({
       setError("Enter your profile password to export metadata.");
       return;
     }
-    setBusy(true);
+    setBusy("verifying");
     setError("");
+    let verified = false;
     try {
       await afterPaint();
       await onVerify(password);
-      onExport();
+      verified = true;
+      if (passwordField.current) passwordField.current.value = "";
+      setBusy("saving");
+      if (await onExport() && shown.current) onExit();
     } catch (reason) {
-      setError(pqErrorText(reason, "Could not verify your profile password."));
+      const why = pqErrorText(reason, verified ? "The file was not saved." : "Could not verify your profile password.");
+      if (shown.current) setError(why);
+      else if (verified) onUnseen(why);
     } finally {
       if (passwordField.current) passwordField.current.value = "";
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
     <Flow title="Export profile metadata" steps={[{ id: "confirm", title: "Confirm password" }]} current={0} onExit={busy ? undefined : onExit}>
-      <form className="flow-form" onSubmit={submit} aria-busy={busy}>
+      <form className="flow-form" onSubmit={submit} aria-busy={busy !== null}>
         <p className="flow-intro">
-          Enter your profile password to download an unencrypted JSON file containing the names, addresses, contacts, and settings of {profileName}. No keystores or recovery phrases are included.
+          Enter your profile password to save an unencrypted JSON file containing the names, addresses, contacts, and settings of {profileName}. No keystores or recovery phrases are included.
         </p>
         <label className="field">
           <span>Profile password</span>
-          <input ref={passwordField} type="password" autoComplete="current-password" disabled={busy} />
+          <input ref={passwordField} type="password" autoComplete="current-password" disabled={busy !== null} />
         </label>
         {error && <p className="flow-error" role="alert">{error}</p>}
         <div className="flow-actions">
-          <button type="button" className="button button-ghost" disabled={busy} onClick={onExit}>Cancel</button>
-          <button type="submit" className="button button-primary" disabled={busy}>
-            <Download size={16} /> {busy ? "Verifying…" : "Export metadata"}
+          <button type="button" className="button button-ghost" disabled={busy !== null} onClick={onExit}>Cancel</button>
+          <button type="submit" className="button button-primary" disabled={busy !== null}>
+            <Download size={16} /> {busy === "verifying" ? "Verifying…" : busy === "saving" ? "Saving…" : "Export metadata"}
           </button>
         </div>
       </form>

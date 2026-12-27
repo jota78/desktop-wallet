@@ -1141,6 +1141,70 @@ async fn save_app_state(
     .map_err(|_| "Saving was interrupted.".to_string())?
 }
 
+/// Write an export where the person chose to keep it: the whole text under that name, or an error and
+/// whatever was there before. The dialog has already asked about replacing a file. On Unix only the
+/// owner can read it, since it names addresses and contacts.
+fn write_metadata_export(path: &Path, text: &str) -> std::io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Missing export directory."))?;
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+/// The unlock that is open now, or none while every profile is locked.
+fn open_unlock(vault: &Arc<Mutex<VaultSession>>) -> Option<u64> {
+    let session = lock_vault_session(vault);
+    session.unlocked.as_ref().map(|_| session.generation)
+}
+
+/// Write the export only while the unlock it was asked for in is still open. The dialog can stay on
+/// the screen for hours, and the profile locks behind it.
+fn write_export_of_unlock(
+    vault: &Arc<Mutex<VaultSession>>,
+    unlock: Option<u64>,
+    path: &Path,
+    text: &str,
+) -> Result<(), String> {
+    if unlock.is_none() || open_unlock(vault) != unlock {
+        return Err("The profile was locked, so the file was not saved.".into());
+    }
+    write_metadata_export(path, text)
+        .map_err(|error| format!("The file was not saved: {}", io_reason(&error)))
+}
+
+/// Save the profile's exported metadata. The native dialog chooses the file, so the page never names
+/// a path. True once the file is written, false when the person cancelled.
+#[tauri::command]
+async fn save_metadata_export(
+    window: tauri::Window,
+    vault: tauri::State<'_, ProfileVault>,
+    text: String,
+) -> Result<bool, String> {
+    if text.len() as u64 > MAX_VAULT_BYTES {
+        return Err("Profile metadata is too large to export.".into());
+    }
+    let vault = vault.0.clone();
+    let unlock = open_unlock(&vault);
+    tauri::async_runtime::spawn_blocking(move || {
+        let chosen = rfd::FileDialog::new()
+            .set_title("Export profile metadata")
+            .set_file_name("iceroot-wallet-metadata.json")
+            .add_filter("JSON", &["json"])
+            .set_parent(&window)
+            .save_file();
+        let Some(path) = chosen else {
+            return Ok(false);
+        };
+        write_export_of_unlock(&vault, unlock, &path, &text).map(|()| true)
+    })
+    .await
+    .map_err(|_| "The export was interrupted.".to_string())?
+}
+
 fn validate_keystore_text(text: &str) -> bool {
     text.len() <= MAX_KEYSTORE_CHARS
         && text.strip_prefix(KEYSTORE_PREFIX).is_some_and(|body| {
@@ -6549,8 +6613,7 @@ pub fn run() {
         // Tauri asks each plugin, in order, about every navigation of a registered webview and
         // cancels it at the first `false`. This plugin answers true only for the app's pages:
         // the dev server's address while `tauri::is_dev()` holds, otherwise the bundled pages
-        // (tauri://localhost, or http://tauri.localhost on Windows); and for blob: addresses,
-        // which the file downloads use.
+        // (tauri://localhost, or http://tauri.localhost on Windows); and for blob: addresses.
         .plugin(
             tauri::plugin::Builder::<_, ()>::new("app-pages")
                 .on_navigation(|_, url| {
@@ -6587,6 +6650,7 @@ pub fn run() {
             configure_system_lock,
             load_app_state,
             save_app_state,
+            save_metadata_export,
             save_keystore,
             load_keystore,
             remove_keystore,
@@ -6635,6 +6699,63 @@ mod tests {
 
     /// The relay of the networks these tests save.
     const RELAY: &str = "http://127.0.0.1:27669/api";
+
+    #[test]
+    fn a_metadata_export_is_not_written_once_its_profile_has_locked() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path();
+        let path = root.join("iceroot-wallet-metadata.json");
+        let lock = PersistenceLock(Arc::new(Mutex::new(())));
+        let vault = Arc::new(Mutex::new(VaultSession::default()));
+        assert_eq!(open_unlock(&vault), None);
+        assert!(write_export_of_unlock(&vault, None, &path, "never open").is_err());
+
+        let password = "test profile passphrase";
+        let profile = user_profile("export");
+        profile_create_in(root, &lock, &vault, profile, secret_of(password)).expect("a profile");
+        let asked = open_unlock(&vault);
+        write_export_of_unlock(&vault, asked, &path, "while open").expect("written");
+        lock_vault_session(&vault).lock_now();
+        let refused = write_export_of_unlock(&vault, asked, &path, "after the lock").unwrap_err();
+        assert_eq!(
+            refused,
+            "The profile was locked, so the file was not saved."
+        );
+        // Opened again is another unlock: the dialog of the first one stays refused.
+        profile_unlock_in(
+            root,
+            root,
+            &lock,
+            &vault,
+            "export",
+            secret_of(password),
+            Instant::now(),
+        )
+        .expect("unlocked");
+        assert!(write_export_of_unlock(&vault, asked, &path, "after the unlock").is_err());
+        assert_eq!(fs::read_to_string(&path).expect("the file"), "while open");
+    }
+
+    #[test]
+    fn a_metadata_export_is_written_whole_or_not_at_all() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("iceroot-wallet-metadata.json");
+        write_metadata_export(&path, "first").expect("a new file");
+        write_metadata_export(&path, "second").expect("replaced");
+        assert_eq!(fs::read_to_string(&path).expect("the file"), "second");
+
+        let missing = dir.path().join("gone").join("export.json");
+        assert!(write_metadata_export(&missing, "third").is_err());
+        let folder = dir.path().join("folder.json");
+        fs::create_dir(&folder).expect("a folder in the way");
+        assert!(write_metadata_export(&folder, "fourth").is_err());
+        let mut left: Vec<_> = fs::read_dir(dir.path())
+            .expect("the folder")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["folder.json", "iceroot-wallet-metadata.json"]);
+    }
 
     #[test]
     fn a_saved_network_gives_the_plugin_its_relay_indexer_and_pin_and_a_removed_kind_gives_none() {

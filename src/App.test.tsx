@@ -3399,6 +3399,7 @@ test("Settings Local data Export metadata requires the profile password and expo
     expect(payload.profile.name).toBe("Active profile");
     expect(JSON.stringify(payload)).not.toContain("Secret sibling");
     expect(JSON.stringify(payload)).not.toContain(second);
+    expect(await screen.findByText("Profile metadata exported")).toBeTruthy();
   } finally {
     createObjectURL.mockRestore();
     revokeObjectURL.mockRestore();

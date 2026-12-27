@@ -28,6 +28,9 @@ const stores = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), remove: vi.fn()
 // unless a test turns it on. Kept apart from `stores`, whose members all resolve to a promise.
 const persist = vi.hoisted(() => ({ on: false }));
 vi.mock("./keystores", async original => ({ ...await original<typeof import("./keystores")>(), saveKeystore: stores.save, loadKeystore: stores.load, removeKeystore: stores.remove, removeProfileKeystores: stores.removeProfile, removeAllKeystores: stores.removeAll, keystoresPersist: () => persist.on }));
+// The save dialog and the file it writes are the desktop app's (metadataExport.ts).
+const exporting = vi.hoisted(() => ({ save: vi.fn() }));
+vi.mock("./metadataExport", () => ({ saveMetadataExport: exporting.save }));
 // A network of the current API, where the wallet signs with post-quantum keys; the network the app reads is the recorded devnet.
 const PQ_NETWORK: NetworkSetting = { kind: "custom", relay: "http://127.0.0.1:27669/api" };
 
@@ -76,6 +79,75 @@ const facts = () => [...document.querySelectorAll(".flow-facts > div")].map(row 
 test("Local data offers Export metadata, Clear settings, Delete all wallets and Clear all data, in that order", async () => {
   await openSettings();
   expect(localData().getAllByRole("button").map(button => button.textContent?.trim())).toEqual(["Export metadata", "Clear settings", "Delete all wallets", "Clear all data"]);
+});
+
+/** Opens Export metadata and confirms it with the profile password. */
+async function exportMetadata() {
+  fireEvent.click(localData().getByRole("button", { name: "Export metadata" }));
+  fireEvent.change(await screen.findByLabelText(/^Profile password/), { target: { value: TEST_PASSWORD } });
+  fireEvent.click(screen.getByRole("button", { name: "Export metadata" }));
+}
+
+test("Export metadata says so only once the file is written, and then returns to Local data", async () => {
+  let written = (_: boolean) => {};
+  exporting.save.mockReturnValue(new Promise<boolean>(resolve => { written = resolve; }));
+  await openSettings();
+  await exportMetadata();
+  expect(await screen.findByRole("button", { name: "Saving…" })).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>(/^Profile password/).value).toBe("");
+  expect(screen.queryByText("Profile metadata exported")).toBeNull();
+
+  written(true);
+  expect(await screen.findByText("Profile metadata exported")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Local data" })).toBeTruthy();
+  expect(JSON.parse(exporting.save.mock.calls[0][0]).profile.name).toBe("Test profile");
+});
+
+test("Export metadata reports no file when the save dialog is cancelled or the write fails", async () => {
+  exporting.save.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("The file was not saved: No space left on device (os error 28)"));
+  await openSettings();
+  await exportMetadata();
+  await vi.waitFor(() => expect(exporting.save).toHaveBeenCalledTimes(1));
+  const button = await screen.findByRole("button", { name: "Export metadata" });
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.change(screen.getByLabelText(/^Profile password/), { target: { value: TEST_PASSWORD } });
+  fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toBe("The file was not saved: No space left on device (os error 28)");
+  expect(screen.queryByText("Profile metadata exported")).toBeNull();
+});
+
+test("a save dialog answered after the profile locked says on the lock screen that nothing was saved", async () => {
+  let refused = (_: Error) => {};
+  exporting.save.mockReturnValue(new Promise<boolean>((_, reject) => { refused = reject; }));
+  await openSettings();
+  await exportMetadata();
+  await screen.findByRole("button", { name: "Saving…" });
+  fireEvent.click(screen.getByRole("button", { name: "Lock now" }));
+  await screen.findByRole("button", { name: "Unlock profile" });
+  refused(new Error("The profile was locked, so the file was not saved."));
+  expect(await screen.findByText("The profile was locked, so the file was not saved.")).toBeTruthy();
+  expect(screen.queryByText("Profile metadata exported")).toBeNull();
+});
+
+test("a save dialog answered after the profile locked closes nothing that was opened since", async () => {
+  let written = (_: boolean) => {};
+  exporting.save.mockReturnValue(new Promise<boolean>(resolve => { written = resolve; }));
+  await openSettings();
+  await exportMetadata();
+  await screen.findByRole("button", { name: "Saving…" });
+  fireEvent.click(screen.getByRole("button", { name: "Lock now" }));
+  const unlock = await screen.findByRole("button", { name: "Unlock profile" });
+  fireEvent.change(screen.getByLabelText(/^Profile password/), { target: { value: TEST_PASSWORD } });
+  fireEvent.click(unlock);
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  await screen.findByRole("heading", { name: "Local data" });
+  fireEvent.click(localData().getByRole("button", { name: "Clear settings" }));
+  await screen.findByRole("heading", { name: "Reset settings on this device?" });
+
+  written(true);
+  expect(await screen.findByText("Profile metadata exported")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Reset settings on this device?" })).toBeTruthy();
 });
 
 test("Clear settings names each device preference and the value it returns to, and Cancel changes nothing", async () => {
