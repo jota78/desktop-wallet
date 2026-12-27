@@ -397,7 +397,7 @@ export function timeLockClaimRequest(platform: WalletPlatform, asset: AssetRef, 
     const shown = Array.isArray(op['ids']) ? op['ids'] as unknown[] : [];
     need(op['asset'] === asset.id && shown.length === ids.length && shown.every((id, index) => id === ids[index]));
     return {
-      title: `Claim locked ${asset.symbol}`, rootDebit: 0n,
+      title: `Claim locked ${asset.symbol}`, rootDebit: 0n, ...(asset.id === ROOT_ASSET_ID ? { rootCredit: null } : {}),
       rows: [...assetRows(asset), ...ids.map((id, index) => ({ label: ids.length === 1 ? 'Lock id' : `Lock id (${index + 1})`, value: id, mono: true })),
         { label: 'What it means', value: 'The units of each lock are paid to you. A lock whose time has not come is refused by the network.' }],
     };
@@ -450,7 +450,7 @@ export function htlcClaimRequest(platform: WalletPlatform, asset: AssetRef, lock
   return build(platform, 'id_draft_htlc_claim', { asset: asset.id, lockId: id, secret: hex }, memo, 'htlc-claim', (op) => {
     need(op['asset'] === asset.id && op['lockId'] === id && op['secret'] === hex);
     return {
-      title: `Claim a hash lock of ${asset.symbol}`, rootDebit: 0n,
+      title: `Claim a hash lock of ${asset.symbol}`, rootDebit: 0n, ...(asset.id === ROOT_ASSET_ID ? { rootCredit: null } : {}),
       rows: [...assetRows(asset), { label: 'Lock id', value: id, mono: true },
         { label: 'What it means', value: 'The units are paid to you. Claiming writes the secret into the transaction, and then everybody can read it.' }],
     };
@@ -463,7 +463,7 @@ export function htlcRefundRequest(platform: WalletPlatform, asset: AssetRef, loc
   return build(platform, 'id_draft_htlc_refund', { asset: asset.id, lockId: id }, memo, 'htlc-refund', (op) => {
     need(op['asset'] === asset.id && op['lockId'] === id);
     return {
-      title: `Take back a hash lock of ${asset.symbol}`, rootDebit: 0n,
+      title: `Take back a hash lock of ${asset.symbol}`, rootDebit: 0n, ...(asset.id === ROOT_ASSET_ID ? { rootCredit: null } : {}),
       rows: [...assetRows(asset), { label: 'Lock id', value: id, mono: true },
         { label: 'What it means', value: 'The units come back to you. The network allows it only once the expiry block is final, and refuses it before.' }],
     };
@@ -536,6 +536,8 @@ export function swapTakerRequest(platform: WalletPlatform, offerFile: string, of
     const lookAlike = lookAlikeWarning([named(names, offer.give.asset, ticker), named(names, offer.want.asset, ticker)], ticker);
     return {
       title: 'Swap', rootDebit: offer.want.asset === ROOT_ASSET_ID ? BigInt(offer.want.amount) : 0n,
+      ...(offer.give.asset === ROOT_ASSET_ID ? { rootCredit: BigInt(offer.give.amount) } : {}),
+      swapped: { paid: sideRows('You pay', offer.want, names, ticker)[0]!.value, got: sideRows('You get', offer.give, names, ticker)[0]!.value, native: offer.want.asset === ROOT_ASSET_ID },
       ...(lookAlike === null ? {} : { lookAlike }),
       rows: [{ label: 'Maker', value: offer.maker, mono: true },
         ...sideRows('You get', offer.give, names, ticker), ...sideRows('You pay', offer.want, names, ticker),

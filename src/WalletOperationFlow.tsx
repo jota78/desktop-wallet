@@ -125,7 +125,8 @@ function doneWord(label: string): string {
 
 type ReceiptAmount = { readonly value: string; readonly symbol: string; readonly label: string };
 
-function receiptText(sent: Sent, amount: ReceiptAmount | undefined, waiting: boolean, summary: FlowProps["sentSummary"]): string {
+function receiptText(sent: Sent, amount: ReceiptAmount | undefined, waiting: boolean, summary: FlowProps["sentSummary"], swapped?: { readonly paid: string; readonly got: string }): string {
+  if (swapped) return `${waiting ? `If included, you pay ${swapped.paid} and get ${swapped.got}` : `You paid ${swapped.paid} and got ${swapped.got}`}. Network fee: ${sent.fee} ${sent.ticker}.`;
   if (amount) {
     const shown = `${amount.value} ${safeText(amount.symbol)}`;
     const action = doneWord(amount.label);
@@ -152,6 +153,7 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const sentAmount = useRef<ReceiptAmount | undefined>(undefined);
+  const sentSwap = useRef<{ readonly paid: string; readonly got: string } | undefined>(undefined);
   const busy = view.busy || opening || checkingVote || checkingMax || checkingNames;
   const flagged = !!voteTable?.flagged.length;
   const signBlocked = flagged || !!voteTable?.refreshFailed || !!recipientNames?.blocked;
@@ -166,10 +168,12 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
   const permission = form.kind === "name-authorization";
   const { sent, permission: signedPermission } = view;
   if (!checkingMax && view.review?.kind === "transaction") {
+    sentSwap.current = view.review.details.swapped;
     const amount = view.review.details.amount;
     sentAmount.current = amount && !amount.native ? { value: amount.value, symbol: amount.symbol, label: amount.label } : undefined;
   } else if (view.stage === "details") {
     sentAmount.current = undefined;
+    sentSwap.current = undefined;
   }
   const returnToDetails = () => { setMessage(""); void session.editDetails(); };
 
@@ -362,7 +366,7 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
     </fieldset>}
     {sent && <div className="flow-result">
       <div role="status"><h3>{stateText(view.txState)}</h3><code>{sent.id}</code>
-        <p>{receiptText(sent, sentAmount.current, view.txState.kind === "waiting", sentSummary)}</p>
+        <p>{receiptText(sent, sentAmount.current, view.txState.kind === "waiting", sentSummary, sentSwap.current)}</p>
         {view.watchStopped && <WatchStopped onAgain={() => session.checkAgain()} />}
         {sent.after && sent.after.length > 0 && <dl className="flow-facts" aria-label="What the transaction made">{sent.after.map(row => <div key={row.label}><dt>{safeText(row.label)}</dt><dd>{row.mono ? <code>{safeText(row.value)}</code> : safeText(row.value)}{row.note && <small>{safeText(row.note)}</small>}</dd></div>)}</dl>}</div>
       <div className="flow-actions">
@@ -407,7 +411,9 @@ function OperationReview({ review, balance, recipients }: { review: Review; bala
   const amount = transaction?.details.amount;
   const rows = (review.kind === "permission" ? permissionRows(review.preview) : review.details.rows).map(row => shownRow(row, amount));
   const ticker = nativeTicker(review.preview);
-  const isNonRootAsset = Boolean(amount && !amount.native);
+  const swapped = transaction?.details.swapped;
+  const isNonRootAsset = Boolean(amount && !amount.native) || Boolean(swapped && !swapped.native);
+  const credit = transaction?.details.rootCredit;
   // Drafts can sort distributions. Bind each label to its verified full address, consuming repeated outputs in order.
   const labels = new Map<string, string[]>();
   for (const row of recipients ?? []) {
@@ -439,7 +445,7 @@ function OperationReview({ review, balance, recipients }: { review: Review; bala
         </dd></div>
         <div><dt>Nonce</dt><dd>{transaction.preview.nonce}</dd></div>
         <div><dt>{isNonRootAsset ? `Total ${ticker} leaving the account` : "Total leaving the account"}</dt><dd>{transaction.shown.total} {ticker}</dd></div>
-        {balance !== null && balance >= transaction.details.rootDebit + BigInt(transaction.preview.fee) && <div><dt>{ticker} balance after</dt><dd>{exactAmount(balance - transaction.details.rootDebit - BigInt(transaction.preview.fee), 18)} {ticker}</dd></div>}
+        {balance !== null && balance >= transaction.details.rootDebit + BigInt(transaction.preview.fee) && <div><dt>{credit === null ? `${ticker} balance after the fee` : `${ticker} balance after`}</dt><dd>{exactAmount(balance - transaction.details.rootDebit - BigInt(transaction.preview.fee) + (credit ?? 0n), 18)} {ticker}{credit === null && <small>What the lock pays comes on top.</small>}</dd></div>}
       </>}
       <div><dt>Network</dt><dd>{safeText(review.preview.network)} · chain {review.preview.chainId}</dd></div>
     </dl>

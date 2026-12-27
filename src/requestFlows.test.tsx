@@ -497,6 +497,46 @@ test("taking an offer for an asset named like the coin tells it from the coin an
   expect(sign.disabled).toBe(false);
 });
 
+test.each([
+  { pays: "5 GOLD", gets: "100 ROOT", give: { asset: "00".repeat(32), amount: "100000000000000000000" }, want: { asset: GOLD.id, amount: "500" }, total: "Total ROOT leaving the account", debit: 0n, after: "104.999999999999999 ROOT" },
+  { pays: "1 ROOT", gets: "5 GOLD", give: { asset: GOLD.id, amount: "500" }, want: { asset: "00".repeat(32), amount: "1000000000000000000" }, total: "Total leaving the account", debit: 1n, after: "3.999999999999999 ROOT" },
+])("taking an offer counts both sides: pays $pays, gets $gets", async ({ pays, gets, give, want, total, debit, after }) => {
+  const offer = { id: "dc".repeat(32), maker: "tice1t570a4fs7epum2rqszxp76xtpuza7s6xsv433rgyt787mg7qw5aspxxkr5", give, want, expiryHeight: 99, makerNonce: "3" };
+  const base = lockReader([]);
+  const reader = { ...base, post: async (address: string, route: string, body: Record<string, unknown>) => route === "/asset"
+    ? { asset: { currency: { symbol: "GOLD", decimals: 2, metadata: { asset_id: GOLD.id } }, supply: "1" } } : base.post(address, route, body) };
+  const made = account({ kind: "swap", operation: { offer } }, { reader });
+  vi.spyOn(made.props.operations, "pin").mockReturnValue(pin);
+  const plugin = made.command.getMockImplementation();
+  made.command.mockImplementation((async (name: string, args: Record<string, unknown>) => name === "id_offer_read" ? JSON.stringify(offer) : plugin?.(name, args)) as never);
+  render(<SwapPage {...made.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Take an offer" }));
+  fireEvent.change(await screen.findByLabelText("Offer file"), { target: { value: JSON.stringify(offer) } });
+  fireEvent.click(screen.getByRole("button", { name: "Read the offer" }));
+  await screen.findByLabelText("The offer");
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  const sign = await screen.findByRole("button", { name: "Sign and send" });
+  const review = within(screen.getByLabelText("What you sign"));
+  expect(review.getByText(total).nextElementSibling?.textContent).toBe(`${debit}.000000000000001 ROOT`);
+  expect(review.getByText("ROOT balance after").nextElementSibling?.textContent).toBe(after);
+  fireEvent.click(sign);
+  expect(await screen.findByText(new RegExp(`(you pay|You paid) ${pays}.* and (get|got) ${gets}.*Network fee: 0\\.000000000000001 ROOT`))).toBeTruthy();
+});
+
+test("claiming a time lock of the coin says that the balance after the fee is without what the lock pays", async () => {
+  const coin = { symbol: "ROOT", decimals: 18, metadata: { asset_id: "00".repeat(32) } };
+  const reader = lockReader([wireLock({ claimable_now: true, amount: "2000000000000000000", currency: coin })], { kind: "time-lock", state: "open", unlock_slot: 1, claimable_now: true });
+  const { props } = account({ kind: "time-lock-claim", operation: { asset: coin.metadata.asset_id, ids: [LOCK] } }, { reader });
+  render(<LocksPage {...props} />);
+  fireEvent.click(await screen.findByLabelText(`Claim 2 ROOT from lock ${LOCK.slice(0, 8)}`));
+  fireEvent.click(screen.getByRole("button", { name: /Claim/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Review transaction" }));
+  await screen.findByRole("button", { name: "Sign and send" });
+  const review = within(screen.getByLabelText("What you sign"));
+  expect(review.queryByText("ROOT balance after")).toBeNull();
+  expect(review.getByText("ROOT balance after the fee").nextElementSibling?.textContent).toBe("4.999999999999999 ROOTWhat the lock pays comes on top.");
+});
+
 test("making a swap offer fails closed without a live height, refreshes before review and signing, and invalidates aged drafts", async () => {
   // 1. Missing live height refuses before drafting.
   const offlineReader = { ...lockReader([]), status: async () => { throw new Error("offline"); } };

@@ -26,6 +26,10 @@ export type OperationReview = {
   /** `native`: the amount is of the network's own coin (its `symbol` is then the ticker), not of an asset made on it. */
   readonly amount?: { readonly label: string; readonly value: string; readonly symbol: string; readonly native?: true };
   readonly rootDebit: bigint;
+  /** What comes in with this transaction in the network's own coin; null when it comes in but the plugin's preview does not state how much. */
+  readonly rootCredit?: bigint | null;
+  /** A swap: what goes out and what comes in, as the review writes them, for the receipt. `native`: the network's own coin goes out. */
+  readonly swapped?: { readonly paid: string; readonly got: string; readonly native: boolean };
   /** Rows to show once the transaction is sent (the id a new asset got, the ids of the locks it opened). */
   readonly after?: readonly ReviewRow[];
   /** Set when an asset on this review reads like the network's own coin: the sentence the holder confirms before signing. */
