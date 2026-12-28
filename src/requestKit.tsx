@@ -111,6 +111,12 @@ export function RecipientField({ label, value, onChange, names, index = 0 }: {
   </>;
 }
 
+/**
+ * The browser cuts a pasted value at the length limit before the page sees it, so a space in front of it would cost its
+ * last character: " 18" became 1. A limited field has room for a few spaces; the checks read the value without them.
+ */
+export const PASTE_ROOM = 8;
+
 export function Field({ label, value, onChange, mono = false, maxLength = 200, inputMode, placeholder, problem, describedBy }: {
   label: string; value: string; onChange: (text: string) => void; mono?: boolean; maxLength?: number; inputMode?: "numeric" | "decimal" | "text"; placeholder?: string;
   problem?: string | null;
@@ -119,7 +125,7 @@ export function Field({ label, value, onChange, mono = false, maxLength = 200, i
   const problemId = useId();
   return <>
     <label className="field"><span>{label}</span>
-      <input className={mono ? "mono" : undefined} value={value} maxLength={maxLength} inputMode={inputMode} placeholder={placeholder}
+      <input className={mono ? "mono" : undefined} value={value} maxLength={maxLength + PASTE_ROOM} inputMode={inputMode} placeholder={placeholder}
         aria-invalid={problem ? true : undefined} aria-describedby={problem ? problemId : describedBy}
         onChange={event => onChange(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
     </label>

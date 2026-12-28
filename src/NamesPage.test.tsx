@@ -101,6 +101,22 @@ test("name permission is signed separately and can be copied without a broadcast
   expect(command.mock.calls.map(call => call[0])).not.toContain("id_signed_submit");
 });
 
+test("a name of 20 letters pasted with a space before it keeps its last letter", async () => {
+  const { props } = testOperationScreen({});
+  props.operations.identity.mockResolvedValue(identity);
+  render(<NamesPage {...props} canSign />);
+  fireEvent.click(await screen.findByRole("button", { name: "Register a name" }));
+  const field = screen.getByLabelText<HTMLInputElement>("Name");
+  const name = "abcdefghijklmnopqrst";
+  // A browser cuts the text at the length limit before the page sees it.
+  fireEvent.change(field, { target: { value: ` ${name}`.slice(0, field.maxLength) } });
+  expect(field.value.trim()).toBe(name);
+  expect(screen.getByText("20/20")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Review transaction" }).disabled).toBe(false);
+  fireEvent.change(field, { target: { value: `${name}u` } });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Review transaction" }).disabled).toBe(true);
+});
+
 test("a wallet with a used nonce cannot start a claim", async () => {
   const { props } = testOperationScreen({});
   props.operations.identity.mockResolvedValue({ ...identity, nonce: 1n });

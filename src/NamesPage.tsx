@@ -6,7 +6,7 @@ import { walletCopy as copy } from "./shared/wallet-ops/copy";
 import { nameExpiryProblem, useNameForm, type NameAction } from "./shared/wallet-ops/forms";
 import { exactAmount, nameProblem } from "./shared/wallet-ops/pqOperations";
 import type { AssetRelease } from "./chainReads";
-import { useRelease } from "./requestKit";
+import { PASTE_ROOM, useRelease } from "./requestKit";
 import type { AccountOperations } from "./walletOperations";
 import { useOperationRead } from "./useOperationRead";
 import { WalletOperationFlow, type OperationScreenProps } from "./WalletOperationFlow";
@@ -123,11 +123,11 @@ function NameFlow({ fees, ...props }: OperationScreenProps & { kind: NameAction;
     {kind === "name-register" && <div className="name-editor">
       <div className="name-fields">
         <label className="field"><span>{copy.name}</span>
-          <input value={name.name} onChange={event => name.setName(event.target.value)} maxLength={20} autoComplete="off"
+          <input value={name.name} onChange={event => name.setName(event.target.value)} maxLength={20 + PASTE_ROOM} autoComplete="off"
             autoCapitalize="none" spellCheck={false} placeholder="e.g. everpine" aria-describedby="name-guide" aria-invalid={!!name.name && badName} />
         </label>
         <div className="name-guide" id="name-guide">
-          <span className={name.name && badName ? "flow-error" : undefined}>{copy.nameHelp}</span><span>{name.name.length}/20</span>
+          <span className={name.name && badName ? "flow-error" : undefined}>{copy.nameHelp}</span><span>{name.name.trim().length}/20</span>
         </div>
         <p>Pick an unused name. Reserved names and forbidden words aren’t allowed. This preview doesn’t check availability.</p>
       </div>

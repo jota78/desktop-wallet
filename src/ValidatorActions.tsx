@@ -19,6 +19,7 @@ import { operationMessage, safeText } from "./walletData";
 import type { ValidatorStatus } from "./chainTypes";
 import type { AccountOperations, ValidatorWalletOperations } from "./walletOperations";
 import { ShareDeclareFlow, ValidatorUpdateFlow, VALIDATOR_KEY_CHANGE_AVAILABLE, VALIDATOR_KEY_CHANGE_OFF_TEXT } from "./ValidatorKeyFlows";
+import { PASTE_ROOM } from "./requestKit";
 import "./wallet-flows.css";
 import "./wallet-operations.css";
 import "./validator-profile.css";
@@ -315,7 +316,7 @@ function ValidatorPane({ operations, walletName, address, action, heldName, onEx
             <li><strong>After registration,</strong> copy the consensus file to your forger host and the node file to your relay host{windows ? ", both running Linux" : ""}.</li>
           </ul>
           {heldName === null
-            ? <label className="field"><span>Validator name</span><input value={name} onChange={event => setName(event.target.value)} maxLength={20} autoComplete="off" spellCheck={false} aria-invalid={nameBad !== null || undefined} /><small>Use 1 to 20 lowercase letters. The name is registered to this account.</small></label>
+            ? <label className="field"><span>Validator name</span><input value={name} onChange={event => setName(event.target.value)} maxLength={20 + PASTE_ROOM} autoComplete="off" spellCheck={false} aria-invalid={nameBad !== null || undefined} /><small>Use 1 to 20 lowercase letters. The name is registered to this account.</small></label>
             : <p className="flow-note">This account already holds the name <strong>{safeText(heldName)}</strong>, which the validator will use.</p>}
           {nameBad && <p className="flow-error" role="alert">{nameBad}</p>}
           {filesKept

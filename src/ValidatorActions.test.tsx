@@ -183,6 +183,19 @@ test("a custom network identifies the confirmed chain and cannot be mistaken for
   await confirmNode("Custom network");
 });
 
+test("a validator name of 20 letters pasted with a space before it keeps its last letter", async () => {
+  screenFor();
+  fireEvent.click(await confirmNode());
+  const field = screen.getByLabelText<HTMLInputElement>(/^Validator name/);
+  const name = "abcdefghijklmnopqrst";
+  // A browser cuts the text at the length limit before the page sees it.
+  fill("Validator name", ` ${name}`.slice(0, field.maxLength));
+  expect(field.value.trim()).toBe(name);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fill("Validator name", `${name}u`);
+  expect(screen.getByRole("alert").textContent).toMatch(/lowercase letters/);
+});
+
 test("an invalid or taken name and a bad passphrase each keep the review closed", async () => {
   screenFor();
   fireEvent.click(await confirmNode());

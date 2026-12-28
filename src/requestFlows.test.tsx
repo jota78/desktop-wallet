@@ -190,6 +190,29 @@ test("asset creation explains invalid fields before review and clears each error
   expect(review.disabled).toBe(true);
 });
 
+/** Pastes as a browser does: it cuts the text at the length limit before the page sees it. */
+function paste(field: HTMLElement, text: string) {
+  const { maxLength } = field as HTMLInputElement;
+  fireEvent.change(field, { target: { value: maxLength >= 0 ? text.slice(0, maxLength) : text } });
+}
+
+test("a value pasted with spaces around it keeps its last characters", async () => {
+  const spec = { name: "Gold", symbol: "GOLD", decimals: 18, supply: "100000000000000000000", metadata: { uri: "https://example.org/a.json", contentHash: "cd".repeat(32) } };
+  const { props, command } = account({ kind: "asset-create", operation: spec });
+  render(<CreateAsset {...props} />);
+  paste(screen.getByLabelText("Asset name"), "Gold");
+  paste(screen.getByLabelText("Symbol"), "GOLD");
+  paste(screen.getByLabelText("Decimals"), " 18 ");
+  paste(screen.getByLabelText("Whole supply"), " 100");
+  paste(screen.getByLabelText("Document address"), " https://example.org/a.json");
+  paste(screen.getByLabelText("Document content hash"), ` ${"CD".repeat(32)}`);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  await waitFor(() => expect(command).toHaveBeenCalledWith("id_draft_asset_create", expect.anything()));
+  const args = command.mock.calls.find(([name]) => name === "id_draft_asset_create")![1] as { spec: string };
+  expect(JSON.parse(args.spec)).toEqual(spec);
+});
+
 test("making an asset asks for a name, a symbol and a supply, and names the document problem", async () => {
   const { props } = account({});
   render(<CreateAsset {...props} />);
