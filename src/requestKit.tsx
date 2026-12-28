@@ -24,12 +24,12 @@ export type DataProps = Omit<OperationScreenProps, "operations"> & { operations:
 
 /** Runs a read on the confirmed node when the page shows and when the chain moves; answers its data or the sentence of its failure. */
 export function useChain<T>(operations: Pick<AccountOperations, "read">, deps: readonly unknown[], load: (reader: HeartwoodReader) => Promise<T>, failure: string) {
-  const [state, setState] = useState<{ data: T | null; error: string }>({ data: null, error: "" });
+  const [state, setState] = useState<{ data: T | null; error: string; failures: number }>({ data: null, error: "", failures: 0 });
   useEffect(() => {
     let active = true;
     operations.read(load).then(
-      data => { if (active) setState({ data, error: "" }); },
-      reason => { if (active) setState(before => ({ ...before, error: errorText(reason, failure) })); },
+      data => { if (active) setState({ data, error: "", failures: 0 }); },
+      reason => { if (active) setState(before => ({ ...before, error: errorText(reason, failure), failures: before.failures + 1 })); },
     );
     return () => { active = false; };
     // The load is a closure over what `deps` names.
@@ -38,9 +38,19 @@ export function useChain<T>(operations: Pick<AccountOperations, "read">, deps: r
   return state;
 }
 
+/** How long after a failed read the network's settings are asked for again. */
+const RELEASE_RETRY_MS = 5_000;
+
 /** The asset release's facts of the network (the clock the time locks count by, the minimums, what is switched on). */
 export function useRelease(operations: Pick<AccountOperations, "read">): { release: AssetRelease | null; error: string } {
-  const { data, error } = useChain(operations, [], readRelease, "The network settings could not be read.");
+  const [attempt, setAttempt] = useState(0);
+  const { data, error, failures } = useChain(operations, [attempt], readRelease, "The network settings could not be read.");
+  // One answer is enough while the page is open. A read that failed is asked again: nothing else on the page brings the settings.
+  useEffect(() => {
+    if (failures === 0) return;
+    const timer = setTimeout(() => setAttempt(count => count + 1), RELEASE_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [failures]);
   return { release: data, error };
 }
 

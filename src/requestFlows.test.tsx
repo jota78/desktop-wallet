@@ -302,6 +302,43 @@ test.each([
   expect((screen.getByLabelText("Amount in ROOT") as HTMLInputElement).value).toBe("");
 });
 
+test("the time lock form asks for the network settings again after a failed read, and keeps what was typed", async () => {
+  const reader = lockReader([]);
+  const answer = reader.post;
+  let asked = 0;
+  let down = false;
+  reader.post = async (base, route, body) => {
+    if (route === "/network/configuration") { asked += 1; if (down) throw new Error("The node did not answer in time."); }
+    return answer(base, route, body);
+  };
+  const { props } = account({}, { reader });
+  vi.spyOn(props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query(reader as never)) as never);
+  render(<LocksPage {...props} />);
+  const open = await screen.findByRole("button", { name: "Lock until a time" });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  down = true;
+  fireEvent.click(open);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  fireEvent.change(screen.getByLabelText("Recipient address"), { target: { value: "tice1recipient0000" } });
+  fireEvent.change(screen.getByLabelText("Amount in ROOT"), { target: { value: "1" } });
+  const review = () => screen.getByRole("button", { name: "Review transaction" }) as HTMLButtonElement;
+  expect(screen.getByRole("alert").textContent).toContain("The node did not answer in time.");
+  expect(review().disabled).toBe(true);
+  // Still down at the next question, back at the one after.
+  await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+  expect(review().disabled).toBe(true);
+  down = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+  expect(review().disabled).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect((screen.getByLabelText("Amount in ROOT") as HTMLInputElement).value).toBe("1");
+  // Nothing is asked after an answer.
+  const before = asked;
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(asked).toBe(before);
+});
+
 test("hash lock expiry hint includes the next block and tracks changes to the tip", async () => {
   const reader = lockReader([], {}, 40, { blockTime: 8, "htlc.minLockBlocks": 900 });
   const { props } = account({}, { reader });
