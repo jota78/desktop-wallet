@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { DeleteAllWalletsFlow, DeleteWalletFlow, merge, type DeleteWallets } from "./DeleteWalletFlows";
+import { DeleteAllWalletsFlow, DeleteWalletFlow, merge, type DeleteWallets, KEYS_NOTE } from "./DeleteWalletFlows";
 import type { WalletReference } from "./storage";
 import type { DeletionOutcome } from "./walletDeletion";
 
@@ -49,6 +49,16 @@ test("a tracked wallet's review says every open key is locked, and its confirmat
   expect(screen.getByText(REVIEW_TRACKED)).toBeTruthy();
   toConfirm();
   expect(screen.queryByText(CONFIRM_NOTE)).toBeNull();
+});
+
+test("the confirmation says that a key changed under Account keys can need this phrase or another one; a tracked wallet's says nothing of it", () => {
+  renderFlow(MAIN);
+  toConfirm();
+  expect(screen.getByText(KEYS_NOTE)).toBeTruthy();
+  cleanup();
+  renderFlow(WATCHED);
+  toConfirm();
+  expect(screen.queryByText(KEYS_NOTE)).toBeNull();
 });
 
 test("in privacy mode the address is hidden as the wallet band hides it", () => {

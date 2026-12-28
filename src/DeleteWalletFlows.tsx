@@ -23,6 +23,9 @@ const REVIEW: Readonly<Record<WalletReference["kind"], string>> = {
   watch: "This tracked wallet is deleted from this profile. It holds no key, and nothing on the network changes. Every open wallet key is locked, so the next signing with any wallet asks for its password or recovery phrase.",
 };
 
+/** Account keys can put one wallet's key on another wallet's account, and nothing else on these pages says so. */
+export const KEYS_NOTE = "Have you changed a key under Account keys? An account that this wallet's key signs for still needs this recovery phrase. An account that another wallet's key signs for needs the phrase of that wallet too.";
+
 /** The danger button's label while a deletion runs. */
 export const DELETING = "Deleting…";
 
@@ -115,6 +118,7 @@ export function DeleteWalletFlow({ wallet, kindLabel, privateMode, sharedFirstAd
         {phrase && <p className="flow-note">Make sure you have its recovery phrase. Without it, this wallet cannot be opened again.</p>}
         {offered && <p className="flow-note">Not sure you wrote it down? Cancel, then show its words with your profile password from the wallet's page or its line in Settings.</p>}
         {offered && <button type="button" className="button button-secondary" disabled={busy} onClick={onShowPhrase}><FileKey size={16} /> Show recovery phrase</button>}
+        {phrase && <p className="flow-note">{KEYS_NOTE}</p>}
         {needsPassword && <label className="field"><span>Profile password</span><input ref={passwordField} type="password" autoComplete="current-password" disabled={busy} /></label>}
         {error && <p className="flow-error" role="alert">{error}</p>}
         <div className="flow-actions"><button type="button" className="button button-ghost" disabled={busy} onClick={onExit}>Cancel</button><button type="submit" className="button button-danger" disabled={busy}>{busy ? DELETING : "Delete this wallet"}</button></div></form>
