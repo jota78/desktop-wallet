@@ -191,7 +191,8 @@ function MultisigFlow(props: DataProps) {
   const [threshold, setThreshold] = useState(2);
   const [understood, setUnderstood] = useState(false);
   const [memo, setMemo] = useState("");
-  const candidates = error ? [] : data ?? [];
+  // A failed read keeps the last list, as on the other pages. The account is read again for the review.
+  const candidates = data ?? [];
   const members = candidates.filter(({ wallet, reason }) => !reason && picked.includes(wallet.id))
     .map(({ wallet, publicKey, keyId }) => ({ id: wallet.id, name: wallet.name, address: wallet.address, publicKey, keyId }));
   const need = Math.min(threshold, members.length);

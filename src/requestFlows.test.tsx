@@ -858,9 +858,11 @@ test("a fresh account cannot choose a member whose key ID could not be read", as
 
 async function chooseMembers(reads: Fake["reader"] = {}, reversePreview = false) {
   const authentication = { state: "key_and_second", key_id: "bb".repeat(32), second_key_id: "cc".repeat(32) };
-  const reader = { networkName: "devnet", target: { relay: "relay" }, post: async () => ({
-    address: FUNDED_ADDRESS, nonce: "3", mempool_nonce: "3", block_identifier: { index: 40 }, authentication,
-  }) };
+  const relay = { down: false, refused: 0 };
+  const reader = { networkName: "devnet", target: { relay: "relay" }, post: async () => {
+    if (relay.down) { relay.refused += 1; throw new Error("No answer"); }
+    return { address: FUNDED_ADDRESS, nonce: "3", mempool_nonce: "3", block_identifier: { index: 40 }, authentication };
+  } };
   const peers = ["Original", "Current", "Second", "Spare"].map((name, index) => {
     const byte = ["aa", "bb", "cc", "dd"][index];
     vi.mocked(invoke).mockResolvedValueOnce(byte.repeat(32));
@@ -870,7 +872,7 @@ async function chooseMembers(reads: Fake["reader"] = {}, reversePreview = false)
   const operation = { threshold: 2, memberCount: 2, members: ["aa".repeat(32), "dd".repeat(32)] };
   if (reversePreview) operation.members.reverse();
   const { props, command } = account({ kind: "multisig-register", operation }, { reader: { ...reader, ...reads }, peers });
-  render(<AccountKeysPage {...props} />);
+  const { rerender } = render(<AccountKeysPage {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Make this account multisig" }));
   const original = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Member Original" });
   expect(original.checked).toBe(false);
@@ -882,8 +884,23 @@ async function chooseMembers(reads: Fake["reader"] = {}, reversePreview = false)
   fireEvent.click(original);
   fireEvent.click(screen.getByLabelText("Member Spare"));
   fireEvent.click(screen.getByLabelText(/I understand that with fewer/));
-  return { command, authentication };
+  const nextBlock = () => rerender(<AccountKeysPage {...props} height={41n} />);
+  return { command, authentication, relay, nextBlock };
 }
+
+test("one failed read of the account keeps the chosen members and a finished multisig review", async () => {
+  const { command, relay, nextBlock } = await chooseMembers();
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  const sign = await screen.findByRole("button", { name: "Sign and send" });
+  relay.down = true;
+  nextBlock();
+  await waitFor(() => expect(relay.refused).toBeGreaterThan(0));
+  await act(async () => {});
+  relay.down = false;
+  fireEvent.click(sign);
+  await waitFor(() => expect(command).toHaveBeenCalledWith("id_draft_sign", expect.anything()));
+  expect(document.body.textContent).not.toContain("The details changed after the preview");
+});
 
 test("the multisig form refuses a preview whose member order differs from the chosen keys", async () => {
   const { command } = await chooseMembers({}, true);
