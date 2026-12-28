@@ -6,7 +6,7 @@ import { Flow } from "./Flow";
 import { subscribeLocks } from "./keys";
 import { useOnLock } from "./onLock";
 import type { FillMax } from "./MaxAmount";
-import { prepareAssetMax, type AssetMax } from "./maxTransfer";
+import { checkFunds, prepareAssetMax, type AssetMax } from "./maxTransfer";
 import { PqError, pqErrorText } from "./pqKeys";
 import type { TransferEntry } from "./pqSend";
 import { keepUncertainty, MAY_HAVE_BEEN_RECEIVED, needsDifferentMember } from "./pqSentences";
@@ -262,7 +262,8 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
       } else if (draftForm.kind === "request") {
         await session.prepareRequest(draftForm.key, draftForm.make(requestEntries));
       } else {
-        await session.prepareOperation(draftForm, draftForm.kind === "asset-transfer" ? assetFeeCheck : undefined);
+        const operation = draftForm;
+        await session.prepareOperation(operation, operation.kind === "asset-transfer" ? assetFeeCheck : fee => checkFunds(operations, operation, fee));
       }
     } catch (error) {
       if (!signal.aborted && mounted.current) setMessage(pqErrorText(error, "The wallet could not prepare this operation."));

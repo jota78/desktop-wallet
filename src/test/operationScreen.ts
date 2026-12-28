@@ -62,7 +62,7 @@ export function testOperationScreen(details: Record<string, unknown>, chain: key
         unlock: vi.fn(),
         requireIdentity: vi.fn(),
         burnMinimum: (): bigint | null => null,
-        balance: vi.fn(async () => 1_000_000_000_000_000_000n),
+        balance: vi.fn(async () => 1_000n * 10n ** 18n),
         assetBalances: vi.fn(),
         identity: vi.fn(),
         accountNonces: vi.fn(async () => ({ nonce: 1n, mempoolNonce: 1n })),

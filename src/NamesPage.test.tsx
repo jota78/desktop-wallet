@@ -34,6 +34,19 @@ test("register reviews the typed name before any signing", async () => {
   expect(command.mock.calls.map(call => call[0])).not.toContain("id_draft_sign");
 });
 
+test.each([[70n * 10n ** 18n, false], [125000031250000000000n, true]])("a name is reviewed only when the balance covers its fee (%i)", async (balance, enough) => {
+  const fee = "125000031250000000000";
+  const { props } = testOperationScreen({ kind: "name-register", fee, feeFloor: fee, operation: { name: "alder" } });
+  props.operations.identity.mockResolvedValue(identity);
+  props.operations.balance.mockResolvedValue(balance);
+  render(<NamesPage {...props} canSign />);
+  fireEvent.click(await screen.findByRole("button", { name: "Register a name" }));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "alder" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  if (enough) expect(await screen.findByRole("button", { name: "Sign and send" })).toBeTruthy();
+  else expect((await screen.findByRole("alert")).textContent).toContain("This account holds 70 ROOT, which does not cover the fee of 125.00003125 ROOT. Nothing was signed.");
+});
+
 test("claim reviews the permission holder, recipient and expiry", async () => {
   const permission = { name: "alder", holder: other, holderNonce: "1", expiry: 20 };
   const signed = JSON.stringify({ ...permission, claimant: FUNDED_ADDRESS, signature: "fixture" });

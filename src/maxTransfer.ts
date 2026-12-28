@@ -1,5 +1,5 @@
 import type { MaxQuote } from "./MaxAmount";
-import { exactAmount, type OperationForm } from "./shared/wallet-ops/pqOperations";
+import { assetUnits, exactAmount, type OperationForm } from "./shared/wallet-ops/pqOperations";
 import type { TransferSession } from "./shared/wallet-ops/transferSession";
 import type { AccountOperations } from "./walletOperations";
 
@@ -17,6 +17,18 @@ export async function checkAssetFee(operations: Pick<AccountOperations, "balance
   if (await operations.balance() < fee) {
     throw new Error(`You need at least the network fee in ${operations.ticker} to send this asset.`);
   }
+}
+
+/** A name, a vote or a burn of the native coin that the balance does not cover is refused before it is signed. If the read fails, the network decides. */
+export async function checkFunds(operations: Partial<Pick<AccountOperations, "balance">> & Pick<AccountOperations, "ticker">, form: OperationForm, fee: bigint) {
+  let balance: bigint | undefined;
+  try { balance = await operations.balance?.(); } catch { return; }
+  const burned = form.kind === "burn" ? BigInt(assetUnits(form.amount.trim(), 18)) : 0n;
+  if (balance === undefined || balance >= burned + fee) return;
+  const text = (units: bigint) => `${exactAmount(units, 18)} ${operations.ticker}`;
+  // The fee of a burn can be zero.
+  const needed = [burned > 0n && text(burned), fee > 0n && `the fee of ${text(fee)}`].filter(Boolean).join(" and ");
+  throw new Error(`This account holds ${text(balance)}, which does not cover ${needed}. Nothing was signed.`);
 }
 
 export type AssetMax = {

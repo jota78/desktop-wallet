@@ -28,6 +28,20 @@ test("burn reviews the amount and fee before signing and sending", async () => {
   expect(props.onChanged).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  { typed: " 1 ", balance: "1000000000000000000", fee: "0", refused: "" },
+  { typed: "1", balance: "900000000000000000", fee: "0", refused: "This account holds 0.9 ROOT, which does not cover 1 ROOT. Nothing was signed." },
+  { typed: "1", balance: "1000000000000000000", fee: "500000000000000000", refused: "This account holds 1 ROOT, which does not cover 1 ROOT and the fee of 0.5 ROOT. Nothing was signed." },
+])("a burn of '$typed' ROOT from $balance units with a fee of $fee is checked before the review", async ({ typed, balance, fee, refused }) => {
+  const { props } = testOperationScreen({ kind: "burn", fee, feeFloor: fee, operation: { amount: "1000000000000000000" } });
+  props.operations.balance.mockResolvedValue(BigInt(balance));
+  render(<BurnPage {...props} />);
+  fireEvent.change(screen.getByLabelText("Amount in ROOT"), { target: { value: typed } });
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  if (refused) expect((await screen.findByRole("alert")).textContent).toContain(refused);
+  else expect(await screen.findByRole("button", { name: "Sign and send" })).toBeTruthy();
+});
+
 test("locking closes the new operation and releases its link", async () => {
   const { props, command, lockAll } = testOperationScreen({
     kind: "burn", operation: { amount: "1000000000000000000" },
