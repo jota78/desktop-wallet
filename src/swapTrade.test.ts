@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { ROOT_ASSET_ID, rootRef } from "./assetOps";
+import { ChainError } from "./heartwood";
 import { openHeartwood } from "./heartwoodNetwork";
 import { PqError } from "./shared/wallet-ops/errors";
 import { SWAP_ORIGIN, SWAP_TESTNET, type SwapRequest } from "./swapProtocol";
@@ -16,6 +17,7 @@ const pin = { chainId: String(chainId), genesisHash };
 const token = { symbol: "ROOT", decimals: 18 };
 const root = rootRef("tROOT");
 const silver = { id: "a".repeat(64), symbol: "SLV", decimals: 2 };
+const gold = { id: "f".repeat(64), symbol: "GLD", decimals: 4 };
 const offerId = "b".repeat(64);
 const transactionId = "c".repeat(64);
 const fee = "1000000";
@@ -66,11 +68,22 @@ async function fixture(method: SwapRequest["method"] = "takeSwapOffer", reverse 
       const { address } = body.account_identifier as { address: string };
       return address === maker ? a : address === taker ? b : new Error("Unexpected account");
     },
-    "/asset": { block_identifier: tip, timestamp: time, asset },
+    "/asset": ({ body }: Call) => ({
+      block_identifier: tip, timestamp: time,
+      asset: JSON.stringify(body).includes(gold.id) ? { currency: currency(gold.id, gold.symbol, gold.decimals), supply: "100000" } : asset,
+    }),
     "/swap/list": { block_identifier: tip, timestamp: time, swaps: [], total_count: 0 },
   });
   const setting = { kind: "testnet" as const, relay: RELAY_BASE, indexer: INDEXER_BASE, ...pin, nethash: genesisHash };
-  const { net } = await openHeartwood(setting, post);
+  // A relay answers one client one read of an asset at a time and refuses a second at once (docs/spec/api.md, limits).
+  let reading = false;
+  const relay: typeof post = async (base, route, body) => {
+    if (route !== "/asset") return post(base, route, body);
+    if (reading) throw new ChainError("refused", "The network is unavailable. Try again in a moment.", { status: 503 });
+    reading = true;
+    try { await Promise.resolve(); return await post(base, route, body); } finally { reading = false; }
+  };
+  const { net } = await openHeartwood(setting, relay);
   const account = method === "takeSwapOffer" ? taker : maker;
   const wallet = { id: "w", name: "Wallet", address: account, kind: "phrase" as const, createdAt: "" };
   const link = { link: 4, network, ...pin, pinned: true, hrp: "tice", token: { ...token } };
@@ -164,6 +177,14 @@ test("connect verifies a single account without creating a draft, signing or sha
   await draft.dispose();
   expect(f.events).toEqual(["id_link_open", "id_link_close"]);
   expect(f.invoke).not.toHaveBeenCalled();
+});
+
+test("an offer of one issued asset for another reads the two assets one after the other", async () => {
+  const f = await fixture("signSwapOffer");
+  Object.assign(f.request.payload, { wantAsset: gold.id, wantAmount: "100" });
+  Object.assign(f.offerPreview, { want: { asset: gold.id, amount: "100" } });
+  const draft = await f.prepare();
+  expect(draft.review.trade).toMatchObject({ send: silver, receive: gold });
 });
 
 test.each([false, true])("maker review and signature preserve exact terms, first use %s", async first => {

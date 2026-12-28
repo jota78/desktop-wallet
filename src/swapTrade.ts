@@ -181,7 +181,8 @@ export async function prepareSwap(ops: AccountOperations, request: SwapRequest, 
     requireSwap(terms.makerNonce === maker.record.nonce.toString(), "The maker nonce has changed. Ask for a new offer.");
     requireSwap(terms.expiryHeight > tip.height + 1 && terms.expiryHeight <= 0xffffffff, "This offer cannot be filled in the next block.");
     maker.checkFunds(terms.give, "0");
-    const [give, want] = await ops.read(reader => Promise.all([asset(reader, terms.give.asset), asset(reader, terms.want.asset)]));
+    // One after the other: a relay answers one read of an asset at a time and refuses the second.
+    const [give, want] = await ops.read(async reader => [await asset(reader, terms.give.asset), await asset(reader, terms.want.asset)] as const);
     check();
     review.makerKey = maker.keyId;
     if (request.method === "signSwapOffer") {
