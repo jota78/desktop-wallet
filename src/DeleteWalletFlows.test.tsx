@@ -11,7 +11,7 @@ const ADDRESS = "dAddressOfTheWalletBeingDeletedInFull1234567890";
 const MAIN: WalletReference = { id: "main", name: "Main", kind: "phrase", address: ADDRESS, index: 0, createdAt: "2026-01-01" };
 const WATCHED: WalletReference = { id: "watched", name: "Watched", kind: "watch", address: ADDRESS, createdAt: "2026-01-01" };
 const REVIEW_PHRASE = "This deletes the wallet from this profile, and its keystore from this device if it has one. All open wallet keys are locked too. Your funds stay on the network, and only the recovery phrase can open this wallet again.";
-const REVIEW_TRACKED = "This tracked wallet is deleted from this profile. It holds no key, and nothing on the network changes. Every open wallet key is locked, so the next signing with any wallet asks for its password or recovery phrase.";
+const REVIEW_TRACKED = "This tracked wallet is deleted from this profile. It holds no key, and nothing on the network changes. All open wallet keys are locked too.";
 const CONFIRM_NOTE = "Make sure you have its recovery phrase. Without it, this wallet cannot be opened again.";
 const OFFER_NOTE = "Not sure you wrote it down? Cancel, then show its words with your profile password from the wallet's page or its line in Settings.";
 const ALERT_NOTE = "Its alerts stop, and its notification settings are deleted with it.";
@@ -144,7 +144,7 @@ test("a save that failed after the keystore went says the wallet opens only with
   renderFlow(MAIN, unsaved("main"));
   toConfirm();
   fireEvent.click(danger());
-  expect((await screen.findByRole("alert")).textContent).toBe("Your changes could not be saved. Any keystore it had is deleted, but the wallet list could not be saved. Delete it again to finish; until then, only its recovery phrase opens it.");
+  expect((await screen.findByRole("alert")).textContent).toBe("Your changes could not be saved. Any keystore it had is deleted, but the wallet list could not be saved. Delete it again to finish. This wallet cannot sign any more; to use its address again, import its recovery phrase after that.");
   cleanup();
   renderFlow(WATCHED, unsaved("watched"));
   toConfirm();
@@ -320,7 +320,7 @@ test("a partial result names what was deleted, what opens only with its phrase a
   expect(await screen.findByRole("heading", { name: "Some wallets were not deleted." })).toBeTruthy();
   const result = within(screen.getByRole("status"));
   expect(result.getByText("These wallets were deleted:")).toBeTruthy();
-  expect(result.getByText("Still listed, but any keystore it had is deleted: only its recovery phrase opens it now. Try again to finish.")).toBeTruthy();
+  expect(result.getByText("Still listed, but any keystore it had is deleted, so it cannot sign any more. Try again to finish; to use its address again, import its recovery phrase after that.")).toBeTruthy();
   expect(result.getByText("These wallets are unchanged, with any keystore they had:")).toBeTruthy();
   expect(rows().map(([name]) => name)).toEqual(["First", "Second", "Third"]);
   expect(result.getByRole("alert").textContent).toBe("Your changes could not be saved.");

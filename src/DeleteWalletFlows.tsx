@@ -20,7 +20,7 @@ const STEPS = [{ id: "review", title: "Review" }, { id: "confirm", title: "Confi
  */
 const REVIEW: Readonly<Record<WalletReference["kind"], string>> = {
   phrase: "This deletes the wallet from this profile, and its keystore from this device if it has one. All open wallet keys are locked too. Your funds stay on the network, and only the recovery phrase can open this wallet again.",
-  watch: "This tracked wallet is deleted from this profile. It holds no key, and nothing on the network changes. Every open wallet key is locked, so the next signing with any wallet asks for its password or recovery phrase.",
+  watch: "This tracked wallet is deleted from this profile. It holds no key, and nothing on the network changes. All open wallet keys are locked too.",
 };
 
 /** The danger button's label while a deletion runs. */
@@ -94,7 +94,7 @@ export function DeleteWalletFlow({ wallet, kindLabel, privateMode, sharedFirstAd
       else if (outcome.metadataError) {
         setKeystoreGone(true);
         setError(phrase
-          ? `${saveFailure(outcome.metadataError.reason)} Any keystore it had is deleted, but the wallet list could not be saved. Delete it again to finish; until then, only its recovery phrase opens it.`
+          ? `${saveFailure(outcome.metadataError.reason)} Any keystore it had is deleted, but the wallet list could not be saved. Delete it again to finish. This wallet cannot sign any more; to use its address again, import its recovery phrase after that.`
           : saveFailure(outcome.metadataError.reason));
       } else setError(errorText(outcome.keystoreError?.reason, DELETION_FALLBACK));
     } catch (reason) { setError(pqErrorText(reason, DELETION_FALLBACK)); }
@@ -223,7 +223,7 @@ export function DeleteAllWalletsFlow({ profileName, wallets, kindLabel, privateM
         {complete && outcome?.leftoverError && <p>{`Every wallet was deleted, but a leftover file in this profile's keystore folder could not be removed: ${errorText(outcome.leftoverError.reason, DELETION_FALLBACK)} Clear all data or removing the profile removes it.`}</p>}
         {!complete && outcome && <>
           {outcome.deleted.length > 0 && <><p>These wallets were deleted:</p>{list(outcome.deleted)}</>}
-          {unsavedPhrase.length > 0 && <><p>Still listed, but any keystore it had is deleted: only its recovery phrase opens it now. Try again to finish.</p>{list(unsavedPhrase)}</>}
+          {unsavedPhrase.length > 0 && <><p>Still listed, but any keystore it had is deleted, so it cannot sign any more. Try again to finish; to use its address again, import its recovery phrase after that.</p>{list(unsavedPhrase)}</>}
           {notDeleted.length > 0 && <><p>These wallets are unchanged, with any keystore they had:</p>{list(notDeleted)}</>}
           {reason && <p className="flow-error" role="alert">{reason}</p>}
         </>}

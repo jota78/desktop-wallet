@@ -3,8 +3,8 @@
 //
 // A keystore holds a wallet's recovery phrase, encrypted under its password (keystores.ts), and goes
 // before the reference that names it: a keystore without a reference would keep an encrypted phrase
-// on this device that no screen lists. A reference without a keystore is a wallet that asks for its
-// recovery phrase to sign, as every wallet added from the Wallets page does. The next wallet's
+// on this device that no screen lists. A reference without a keystore is a wallet that cannot sign: it
+// has to be deleted before its recovery phrase can be imported again. The next wallet's
 // keystore is removed only once the save without the one before it has resolved, and the first step
 // that fails stops the deletion; removing a keystore that is already gone succeeds (`removed` in
 // src-tauri/src/lib.rs), so a deletion that stopped finishes when run again.

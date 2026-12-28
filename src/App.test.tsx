@@ -2015,7 +2015,7 @@ test("a wallet whose keystore went but whose metadata could not be saved is said
 
   const alert = await screen.findByText(/could not be saved/);
   expect(stores.remove).toHaveBeenCalledExactlyOnceWith("profile", "wallet");
-  expect(alert.textContent).toMatch(/only its recovery phrase opens it/);
+  expect(alert.textContent).toMatch(/This wallet cannot sign any more/);
 });
 
 const emptyState = () => ({ theme: "dark" as const, userProfiles: [{ id: "empty", name: "Empty profile", createdAt: "2026-01-01", network: PQ_NETWORK, currency: "USD" as const, hideBalances: false, selectedWalletId: null, wallets: [], contacts: [] }] });
