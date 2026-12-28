@@ -39,3 +39,15 @@ test.each([16, 256])("respects a capacity of %i after subtracting manual rows", 
   expect(parseRecipients(list + "\nsample-extra,1", null, 2, limit).errors[0].line).toBe(limit + 1);
   expect(parseRecipients(list, null, 2, limit - 1).errors[0].line).toBe(limit);
 });
+
+test("a list above the room says how many recipients it has and how many fit", () => {
+  const list = Array.from({ length: 1400 }, (_, index) => `sample-${index},1`).join("\n");
+  const result = parseRecipients(`address,amount\n${list}\n\n`, null, 2, 256);
+  expect(result.errors).toEqual([{ line: 258, message: "Too many recipients. The list has 1,400, and this transaction has room for 256. Split the list and send it in parts." }]);
+});
+
+test("an amount in the notation of a spreadsheet is named", () => {
+  for (const amount of ["1E-06", "2.5e+3", "1e5"]) {
+    expect(parseRecipients(`sample-one,${amount}`, null, 18, 2).errors).toEqual([{ line: 1, message: `Write ${amount} out as a decimal number, for example 0.000001.` }]);
+  }
+});

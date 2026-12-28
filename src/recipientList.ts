@@ -32,7 +32,8 @@ export function parseRecipients(text: string, shared: string | null, decimals: n
         (shared === null ? cells.length === 2 && /^amount$/i.test(value) : cells.length === 1)) continue;
     }
     if (rows.length + errors.length >= available) {
-      errors.push({ line, message: "Too many recipients." });
+      const total = rows.length + errors.length + lines.slice(index).filter(text => text.trim()).length;
+      errors.push({ line, message: `Too many recipients. The list has ${total.toLocaleString("en")}, and this transaction has room for ${available}. Split the list and send it in parts.` });
       break;
     }
     const amount = shared === null ? value : shared.trim();
@@ -42,6 +43,8 @@ export function parseRecipients(text: string, shared: string | null, decimals: n
     }
     try {
       if (amount.length > 60) throw new Error("The amount is too large.");
+      // A spreadsheet writes small and large numbers this way when it saves a CSV file.
+      if (/^\d+(\.\d+)?e[+-]?\d+$/i.test(amount)) throw new Error(`Write ${amount} out as a decimal number, for example 0.000001.`);
       if (assetUnits(amount, decimals) === "0") throw new Error("The amount must be more than zero.");
     } catch (reason) {
       errors.push({ line, message: reason instanceof Error ? reason.message : "Enter a valid amount." });
