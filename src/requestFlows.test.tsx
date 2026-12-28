@@ -728,6 +728,15 @@ async function chooseKey(change: typeof KEY_CHANGE_CASES[number], shownId = hold
   return { command, review, open, wallet, rerender, props };
 }
 
+test.each(KEY_CHANGE_CASES.filter(({ kind }) => kind !== "validator-update"))("$action refuses a wallet that already holds a key of the account before the review", async change => {
+  const { command, review } = await chooseKey(change, "bb".repeat(32));
+  vi.mocked(invoke).mockResolvedValue("bb".repeat(32));
+  review();
+  expect((await screen.findByRole("alert")).textContent).toContain("This wallet already holds a key of this account. Choose another wallet.");
+  expect(screen.queryByRole("button", { name: "Sign and send" })).toBeNull();
+  expect(command.mock.calls.some(([name]) => name === "id_draft_sign" || name === "id_signed_submit")).toBe(false);
+});
+
 test.each(KEY_CHANGE_CASES)("$action refuses a different key ID and releases the draft", async change => {
   const { command, review } = await chooseKey(change, "6d".repeat(32));
   review();

@@ -9,6 +9,8 @@ export * from "./shared/wallet-ops/pqSentences";
 const KEY_REFUSALS = {
   key_equals_account_key: "This is already a key of this account. Choose another wallet and review again. Nothing was sent.",
   key_in_use: "The network already knows this key. Choose a wallet with an unused key and review again. Nothing was sent.",
+  key_equals_other_key: "This is already a key of this account. Choose another wallet and review again. Nothing was sent.",
+  key_unchanged: "This is already the key in use. Choose another wallet and review again. Nothing was sent.",
   key_is_validator_key: "A validator already uses this key. Choose another wallet and review again. Nothing was sent."
 };
 

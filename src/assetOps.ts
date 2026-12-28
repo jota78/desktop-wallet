@@ -562,11 +562,15 @@ export type SelectedKey = KeyHolder & {
 /** Resolve the selected wallet's ID before building, then check it again against the unsigned preview. */
 function keyCheck(holder: SelectedKey) {
   let expected: string | undefined;
+  let account: AccountRecord | undefined;
   return {
+    // Read first, so that a wallet that already holds a key of the account is refused before signing. If the read fails, the network decides.
+    precheck: async (reader: HeartwoodReader, address: string) => { account = await readAccountRecord(reader, address).catch(() => undefined); },
     before: async () => {
       expected = undefined;
       const id = holder.isCurrent() ? await holder.readId() : null;
       if (!isKeyId(id) || !holder.isCurrent()) throw new Error('This wallet’s key could not be checked.');
+      if (account && isAccountKey(account, holder.address, id)) throw new PreSignRefusal('This wallet already holds a key of this account. Choose another wallet.');
       expected = id;
     },
     verify: (shown: unknown) => {
@@ -585,7 +589,7 @@ export function secondKeyRequest(platform: WalletPlatform, holder: SelectedKey, 
       rows: [{ label: 'Second key from', value: holder.name, note: holder.address }, { label: 'Second key id', value: keyId, mono: true },
         { label: 'What it means', value: 'From the next block on, every transaction of this account needs BOTH keys. If you lose either key, you can no longer send from this account and the funds stay in it. Keep both wallets and their recovery words.' }],
     };
-  }, key.before);
+  }, key.before, { precheck: key.precheck });
 }
 
 export function keyRotateRequest(platform: WalletPlatform, target: 'account' | 'second', holder: SelectedKey, memo: string): GuardedRequest {
@@ -598,7 +602,7 @@ export function keyRotateRequest(platform: WalletPlatform, target: 'account' | '
       rows: [{ label: 'New key from', value: holder.name, note: holder.address }, { label: 'New key id', value: keyId, mono: true },
         { label: 'What it means', value: 'The old key stops working for this account at once; only the new key signs from the next block on. If you lose the new key, you can no longer send from this account. Keep its wallet and recovery words.' }],
     };
-  }, key.before);
+  }, key.before, { precheck: key.precheck });
 }
 
 /** The first transaction carries the wallet's own key. After a replacement the address stays the same. */
