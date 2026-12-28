@@ -16,6 +16,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { MAX_UNITS, readUnits } from "./amount";
+import { inTurn } from "./requestTurns";
 import { ChainError as SharedChainError, decodeNodeAnswer, postRead, transactionFinality } from "./shared/wallet-ops/heartwood";
 import type { NodeBase } from "./networks";
 import { readPayoutSources, type PayoutSource } from "./blockPayout";
@@ -71,7 +72,14 @@ export function retryAfterSeconds(value: string | null | undefined): number | un
 }
 
 /** The transport: `node_request` inside Tauri, `fetch` elsewhere. */
-export const nodePost: Post = async (base, route, body) => {
+export const nodePost: Post = (base, route, body) => inTurn(base, route, body, () => sendPost(base, route, body), endsAll);
+
+/** A node that did not answer in time or limits requests answers the ones that wait no better. */
+function endsAll(error: unknown): boolean {
+  return error instanceof ChainError && (error.code === "rate-limited" || error.details["reason"] === "timeout");
+}
+
+const sendPost: Post = async (base, route, body) => {
   const text = JSON.stringify(body);
   let status: number;
   let answer: string;
