@@ -222,3 +222,22 @@ test("Skip for now completes migration carrying remaining legacy wallet IDs for 
     legacyPasswordWalletIds: ["w1", "w2"],
   });
 });
+
+test("names the wallets whose keystore file is missing before the upgrade, and only those", async () => {
+  const show = () => render(<MigrateProfileFlow theme="dark" profile={SUMMARY} onComplete={() => {}} onCancel={() => {}} />);
+  const { unmount } = show();
+  await vi.waitFor(() => expect(vaultMocks.loadLegacyProfileInfo).toHaveBeenCalled());
+  expect(screen.queryByRole("alert")).toBeNull();
+  unmount();
+  vaultMocks.loadLegacyProfileInfo.mockResolvedValue({
+    id: PROFILE.id, name: PROFILE.name, networkLabel: "Devnet",
+    wallets: [
+      { id: "w1", name: "Main", address: "IR1main", index: 0, hasKeystore: true },
+      { id: "w2", name: "Reserve", address: "IR1reserve", index: 0, hasKeystore: false },
+    ],
+  });
+  show();
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("No saved keystore file was found for Reserve.");
+  expect(alert.textContent).toContain("import its recovery phrase again");
+});

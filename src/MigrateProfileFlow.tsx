@@ -146,6 +146,7 @@ export function MigrateProfileFlow({
     }
   }
 
+  const missing = (info?.wallets ?? []).filter(wallet => !wallet.hasKeystore).map(wallet => wallet.name);
   const remainingWallets = (info?.wallets ?? []).filter(wallet => remainingIds.includes(wallet.id));
   const steps = [
     { id: "password", title: "Set profile password" },
@@ -175,6 +176,10 @@ export function MigrateProfileFlow({
                 If you reuse an existing wallet password here, matching wallets update automatically.
               </p>
               {loadError && <p className="onboarding-error" role="alert">{loadError}</p>}
+              {missing.length > 0 && <p className="onboarding-error" role="alert">
+                No saved keystore file was found for {missing.join(", ")}. If you copied this profile from another device or a backup, copy its keystores too before you go on.
+                Without the file a wallet cannot sign until you import its recovery phrase again.
+              </p>}
               <div className="create-wallet-fields">
                 <label className="field">
                   <span>Profile password</span>
