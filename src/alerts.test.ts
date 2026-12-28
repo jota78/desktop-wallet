@@ -498,3 +498,20 @@ test("transferAlert ignores custom native asset transfers for ROOT-denominated a
   const customRecord = { ...arrived(), asset: { id: "a".repeat(64), symbol: "GOLD", decimals: 2 } };
   expect(transferAlert(customRecord, MAIN_TARGET())).toBeNull();
 });
+
+test("a transfer that arrives while a wallet's first history read is refused still alerts, and what was there before does not", async () => {
+  const { reader: alerting, history, alerts } = reader();
+  const later = { ...arrived(), block: { ...funding.block!, height: read.height + 1n } };
+  history.pages.set(MAIN, [sent, funding]);
+  history.failing.set(MAIN, new NodeUnavailable("The network is unavailable. Try again in a moment."));
+  alerting.update(read, [MAIN_TARGET()]);
+  await flush();
+  history.failing.delete(MAIN);
+  history.pages.set(MAIN, [later, sent, funding]);
+  alerting.update({ ...moved(1n), height: read.height + 1n }, [MAIN_TARGET()]);
+  await flush();
+  expect(alerts.flat().map(alert => alert.key)).toEqual([`${later.id}:w1`]);
+  alerting.update({ ...moved(2n), height: read.height + 2n }, [MAIN_TARGET()]);
+  await flush();
+  expect(alerts.flat()).toHaveLength(1);
+});

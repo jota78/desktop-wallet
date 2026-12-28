@@ -215,6 +215,8 @@ export function createAlertReader(read: (address: string, page: number) => Promi
     /** The state a history read is under way for, until its answer or failure arrives: the same state is not read again meanwhile. */
     scanning: string | null;
     seen: Set<string> | null;
+    /** The wallet's height when it was first followed: what a later block holds is new, also for the first read that is answered. */
+    readonly since: bigint;
     /** The failure of this wallet's newest read, numbered in the order failures happened. */
     failure: { readonly message: string; readonly order: number } | null;
     readonly reads: ReturnType<typeof newestOnly>;
@@ -252,7 +254,7 @@ export function createAlertReader(read: (address: string, page: number) => Promi
       // Oldest first, so the seen set drops the oldest ids when it is full.
       const confirmed = records.filter(record => record.block !== undefined).reverse();
       const before = entry.seen;
-      const fresh = before ? confirmed.filter(record => !before.has(record.id)) : [];
+      const fresh = confirmed.filter(record => before ? !before.has(record.id) : record.block!.height > entry.since);
       const seen = before ?? new Set<string>();
       for (const record of confirmed) { seen.delete(record.id); seen.add(record.id); }
       for (const id of seen) { if (seen.size <= SEEN_LIMIT) break; seen.delete(id); }
@@ -299,7 +301,7 @@ export function createAlertReader(read: (address: string, page: number) => Promi
         const target = wanted.get(view.ref.address);
         if (!target) continue;
         const state = `${view.balance}:${view.info.nonce}`;
-        const entry = followed.get(target.address) ?? { target, state: null, retried: null, scanning: null, seen: null, failure: null, reads: newestOnly(), timer: null };
+        const entry = followed.get(target.address) ?? { target, state: null, retried: null, scanning: null, seen: null, since: data.height, failure: null, reads: newestOnly(), timer: null };
         entry.target = target;
         followed.set(target.address, entry);
         if (entry.seen && entry.state === state) continue;
