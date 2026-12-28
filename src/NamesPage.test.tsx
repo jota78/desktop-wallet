@@ -168,6 +168,15 @@ test("a network that states no fee schedule says so instead of showing a number"
   expect(screen.queryByText(/125/)).toBeNull();
 });
 
+test("a permission says that the claim fee could not be read, not a registration fee", async () => {
+  const { props } = testOperationScreen({}, "testnet", { blockTime: 8 });
+  props.operations.identity.mockResolvedValue({ ...identity, name: "alder", nonce: 1n });
+  render(<NamesPage {...props} canSign height={20n} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Give permission to claim a name" }));
+  expect((await screen.findAllByText("The claim fee could not be read. The new holder pays it and sees it before they sign.")).length).toBeGreaterThan(0);
+  expect(document.body.textContent).not.toContain("registration fee");
+});
+
 test("a network that adds no fee for a name says so", async () => {
   const { props } = testOperationScreen({}, "testnet", schedule({}));
   props.operations.identity.mockResolvedValue(identity);

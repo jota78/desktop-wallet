@@ -23,11 +23,17 @@ const OWN_REFUSALS: Readonly<Record<string, string>> = {
   insufficient_balance: "The account does not hold enough for this amount and the fee. The amount is taken from the asset being sent and the fee from ROOT: check both balances.",
   // The node's view of the account cannot place a claim of a lock that is not there, or an accept by the holder: it is not an outage.
   view_unavailable: "The node could not place this transaction among the account's waiting transactions. If you are claiming a lock or accepting an authority, check that the lock or the offer is still open and meant for this account. Then try again.",
+  // A claim pays the lock's recipient, whoever sends it: once it is in a block, there is nothing left to claim.
+  escrow_claim_pending: "Another account's claim of this lock is already waiting, with a fee at least as high. A claim pays the recipient of the lock, whoever sends it. Look at your locks again after the next block.",
   ...KEY_REFUSALS,
 };
 
+/** The keys that are open are not the ones the account needs: no transfer is involved. */
+const MISSING_KEYS = "The keys held do not sign this account. Unlock the wallets that hold them.";
+
 /** The words for a refusal of a send step, or undefined when no table has any for `code`. */
 export function sentenceFor(code: string, details: Details, phase: Phase): string | undefined {
+  if (code === "BuildRefused" && details["problem"] === "missing-signers") return MISSING_KEYS;
   const refusal = code === "NotSent" ? details["refusal"] : undefined;
   if (typeof refusal === "string" && Object.hasOwn(OWN_REFUSALS, refusal)) return OWN_REFUSALS[refusal];
   return sharedSentenceFor(code, details, phase);
