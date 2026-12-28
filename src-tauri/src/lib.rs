@@ -5278,22 +5278,50 @@ fn profile_migrate_begin_in(
         }
     }
 
-    let payload = ProfileVaultPayload {
+    let mut payload = ProfileVaultPayload {
         swap_receipts: Vec::new(),
         vault_version: VAULT_PAYLOAD_VERSION,
         password_epoch: 1,
         profile: legacy.clone(),
         legacy_password_wallet_ids: remaining_legacy_wallet_ids.clone(),
     };
-    let plaintext = encode_vault_payload(&payload)?;
+    let mut plaintext = encode_vault_payload(&payload)?;
     // An old index may have been restored over a newer vault. Only reuse an
     // authenticated, byte-for-byte match for the full initial upgrade payload.
+    // Which wallets are left over is read from the key files. One of them may have
+    // been damaged or put back since the first try, so that list may differ.
     let resuming = resumed.is_some();
+    let mut replaced = None;
     let (envelope, vault_key) = if let Some((envelope, contents, key)) = resumed {
-        if contents.as_slice() != plaintext.as_slice() {
-            return Err(VaultError::upgrade_conflict());
+        if contents.as_slice() == plaintext.as_slice() {
+            (envelope, key)
+        } else {
+            let mut saved = decode_vault_payload(&contents, profile_id)
+                .map_err(|_| VaultError::upgrade_conflict())?;
+            let left_over = std::mem::replace(
+                &mut saved.legacy_password_wallet_ids,
+                remaining_legacy_wallet_ids.clone(),
+            );
+            if encode_vault_payload(&saved)?.as_slice() != plaintext.as_slice() {
+                return Err(VaultError::upgrade_conflict());
+            }
+            // Nothing can be read from a file that is missing now, so its wallet stays left over.
+            for (wallet, stored) in legacy.wallets.iter().zip(&keystores) {
+                if stored.is_none() && left_over.contains(&wallet.id) {
+                    remaining_legacy_wallet_ids.push(wallet.id.clone());
+                }
+            }
+            payload.legacy_password_wallet_ids = remaining_legacy_wallet_ids.clone();
+            plaintext = encode_vault_payload(&payload)?;
+            replaced = Some(sha256(&envelope));
+            let envelope = tauri_plugin_iceroot::vault_crypto::reseal_vault(
+                &key,
+                profile_id.as_bytes(),
+                &plaintext,
+            )
+            .map_err(VaultError::from_keystore_error)?;
+            (envelope, key)
         }
-        (envelope, key)
     } else {
         tauri_plugin_iceroot::vault_crypto::seal_vault(pw_text, profile_id.as_bytes(), &plaintext)
             .map_err(VaultError::from_keystore_error)?
@@ -5316,12 +5344,12 @@ fn profile_migrate_begin_in(
     if session.generation != generation {
         return Err(VaultError::vault_locked());
     }
-    let fingerprint = if resuming {
+    let fingerprint = if resuming && replaced.is_none() {
         let fingerprint = sha256(&envelope);
         read_current_vault(data_dir, profile_id, fingerprint)?;
         fingerprint
     } else {
-        write_vault_file(data_dir, profile_id, None, &envelope)?
+        write_vault_file(data_dir, profile_id, replaced, &envelope)?
     };
     index.legacy_profiles.remove(pos);
     index.profiles.push(index_entry_from_profile(&legacy));
@@ -11280,6 +11308,91 @@ mod tests {
         active.lock_now();
         drop(active);
         assert_eq!(unlock(root, &lock, &session).profile.id, PROFILE_ID);
+    }
+
+    #[test]
+    fn interrupted_upgrade_goes_on_when_a_key_file_has_changed_since() {
+        let network = pq_profile_json(&user_profile(PROFILE_ID).network).unwrap();
+        let seal = |phrase, password: &str| {
+            tauri_plugin_iceroot::seal_typed_for_profile(
+                &network,
+                secret_of(phrase),
+                tauri_plugin_iceroot::Zeroizing::new(password.as_bytes().to_vec()),
+            )
+            .unwrap()
+        };
+        let own = "the password of birch alone";
+        let alder = seal(TEST_PHRASE_A, PASSWORD);
+        let birch = seal(TEST_PHRASE_B, PASSWORD);
+        let birch_own = seal(TEST_PHRASE_B, own);
+        let mut profile = user_profile(PROFILE_ID);
+        profile.wallets.clear();
+        for (id, name, wallet) in [("w1", "Alder", &alder), ("w2", "Birch", &birch)] {
+            profile.wallets.push(WalletReference {
+                name: name.into(),
+                address: wallet.address.clone(),
+                public_key: Some(wallet.public_key.clone()),
+                index: Some(0),
+                ..phrase_wallet(id)
+            });
+        }
+        let (healthy, other) = (birch.keystore.to_string(), birch_own.keystore.to_string());
+        let half = healthy[..healthy.len() / 2].to_owned();
+        // The file of Birch at the first and at the second try, and who is left over then.
+        for (first, second, left_over) in [
+            (&half, Some(&healthy), false),
+            (&healthy, Some(&half), true),
+            (&healthy, Some(&other), true),
+            (&other, None, true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let lock = PersistenceLock(Arc::new(Mutex::new(())));
+            let vault = Arc::new(Mutex::new(VaultSession::default()));
+            let state = root.join(STATE_FILE_NAME);
+            let raw = serde_json::to_vec_pretty(&AppState {
+                version: 2,
+                theme: Theme::Dark,
+                user_profiles: vec![profile.clone()],
+            })
+            .unwrap();
+            write_keystore(root, PROFILE_ID, "w1", &alder.keystore).unwrap();
+            write_keystore(root, PROFILE_ID, "w2", &healthy).unwrap();
+            let file = keystore_path(root, PROFILE_ID, "w2").unwrap();
+            let upgrade = |birch: Option<&String>| {
+                fs::write(&state, &raw).unwrap();
+                match birch {
+                    Some(text) => fs::write(&file, text).unwrap(),
+                    None => fs::remove_file(&file).unwrap(),
+                }
+                profile_migrate_begin_in(root, root, &lock, &vault, PROFILE_ID, secret_of(PASSWORD))
+            };
+            upgrade(Some(first)).unwrap();
+            lock_vault_session(&vault).lock_now();
+            // The old index is back, as after a stop before it was written, or from a copy.
+            let again = upgrade(second).unwrap();
+            let expected: &[&str] = if left_over { &["w2"] } else { &[] };
+            assert_eq!(again.remaining_legacy_wallet_ids, expected);
+            if second.is_none_or(|text| text == &other) {
+                // A file that was missing is back: it still asks for the password of its own.
+                fs::write(&file, &other).unwrap();
+                let done = profile_migrate_wallet_in(
+                    root,
+                    root,
+                    &lock,
+                    &vault,
+                    PROFILE_ID,
+                    "w2",
+                    secret_of(own),
+                )
+                .unwrap();
+                assert!(done.remaining_legacy_wallet_ids.is_empty());
+            }
+            lock_vault_session(&vault).lock_now();
+            assert_eq!(unlock(root, &lock, &vault).profile.wallets.len(), 2);
+            let index = read_index(&state).unwrap();
+            assert_eq!((index.profiles.len(), index.legacy_profiles.len()), (1, 0));
+        }
     }
 
     #[test]
