@@ -1267,6 +1267,9 @@ fn write_keystore_replace(
     Ok(())
 }
 
+/// What `read_keystore` says of a file that is there but holds no keystore, for example an empty one.
+const KEYSTORE_DAMAGED: &str = "The stored keystore could not be read.";
+
 fn read_keystore(root: &Path, profile_id: &str, wallet_id: &str) -> Result<Option<String>, String> {
     let path = keystore_path(root, profile_id, wallet_id)?;
     let file = match File::open(&path) {
@@ -1278,10 +1281,9 @@ fn read_keystore(root: &Path, profile_id: &str, wallet_id: &str) -> Result<Optio
     file.take(MAX_KEYSTORE_CHARS as u64 + 1)
         .read_to_end(&mut data)
         .map_err(|error| format!("Could not read the keystore: {error}"))?;
-    let text = String::from_utf8(data)
-        .map_err(|_| "The stored keystore could not be read.".to_string())?;
+    let text = String::from_utf8(data).map_err(|_| KEYSTORE_DAMAGED.to_string())?;
     if !validate_keystore_text(&text) {
-        return Err("The stored keystore could not be read.".into());
+        return Err(KEYSTORE_DAMAGED.into());
     }
     Ok(Some(text))
 }
@@ -3312,6 +3314,14 @@ impl VaultError {
         Self::new("IoError", message)
     }
 
+    /// One wallet whose keystore does not open stops the change for the whole profile: the holder must know which.
+    fn keystore_blocks_change(wallet_name: &str) -> Self {
+        Self::new(
+            "KeystoreUnreadable",
+            format!("The saved keystore file of {wallet_name} could not be opened, so the password was not changed. If you have its recovery phrase, delete that wallet and import the phrase again, then change the password."),
+        )
+    }
+
     fn from_plugin(error: tauri_plugin_iceroot::Error) -> Self {
         match error.code() {
             "WrongPasswordOrCorrupt" => {
@@ -4483,7 +4493,7 @@ fn profile_change_password_in(
         .iter()
         .map(String::as_str)
         .collect();
-    let mut wallet_keystores: Vec<(String, String)> = Vec::new();
+    let mut wallet_keystores: Vec<(String, String, String)> = Vec::new();
     {
         let _guard = persistence_guard(lock)?;
         let session = lock_vault_session(vault);
@@ -4501,24 +4511,45 @@ fn profile_change_password_in(
             {
                 continue;
             }
-            if let Some(irks) =
-                read_keystore(ks_root, profile_id, &wallet.id).map_err(VaultError::io_error)?
-            {
-                wallet_keystores.push((wallet.id.clone(), irks));
+            match read_keystore(ks_root, profile_id, &wallet.id) {
+                Ok(Some(irks)) => {
+                    wallet_keystores.push((wallet.id.clone(), wallet.name.clone(), irks));
+                }
+                Ok(None) => {}
+                Err(reason) if reason == KEYSTORE_DAMAGED => {
+                    return Err(VaultError::keystore_blocks_change(&wallet.name));
+                }
+                Err(reason) => {
+                    return Err(VaultError::io_error(format!(
+                        "{reason} (wallet {})",
+                        wallet.name
+                    )));
+                }
             }
         }
     }
 
     let new_pw_bytes = new_password.copy_bytes();
     let mut rotated: Vec<(String, String, String)> = Vec::with_capacity(wallet_keystores.len());
-    for (wallet_id, old_irks) in wallet_keystores {
+    for (wallet_id, wallet_name, old_irks) in wallet_keystores {
         let sealed = tauri_plugin_iceroot::change_keystore_password_for_profile(
             &profile_json,
             &old_irks,
             old_pw_bytes.clone(),
             new_pw_bytes.clone(),
         )
-        .map_err(VaultError::from_plugin)?;
+        .map_err(|error| match VaultError::from_plugin(error) {
+            // The vault opened with this password, so the password is right and this one file is not.
+            refused
+                if matches!(
+                    refused.code,
+                    "WrongPassword" | "VaultCorrupt" | "WrongWallet"
+                ) =>
+            {
+                VaultError::keystore_blocks_change(&wallet_name)
+            }
+            other => other,
+        })?;
         rotated.push((wallet_id, old_irks, sealed.keystore));
     }
 
@@ -5176,6 +5207,8 @@ fn profile_legacy_info_in(
     })
 }
 
+/// The keystore text of each wallet, or none. A file that holds no keystore counts as an empty text, which no password
+/// opens: the profile is upgraded, and only that wallet is left over.
 fn upgrade_keystores(
     root: &Path,
     profile: &UserProfile,
@@ -5185,7 +5218,12 @@ fn upgrade_keystores(
         .iter()
         .map(|wallet| {
             if matches!(wallet.kind, WalletKind::Phrase) {
-                read_keystore(root, &profile.id, &wallet.id).map_err(VaultError::io_error)
+                match read_keystore(root, &profile.id, &wallet.id) {
+                    Err(reason) if reason == KEYSTORE_DAMAGED => Ok(Some(String::new())),
+                    read => read.map_err(|reason| {
+                        VaultError::io_error(format!("{reason} (wallet {})", wallet.name))
+                    }),
+                }
             } else {
                 Ok(None)
             }
@@ -11207,6 +11245,98 @@ mod tests {
         );
         assert_eq!(fs::read(&index_backup).unwrap(), fixture("app-state.json"));
         assert_eq!(fs::read(&vault_backup).unwrap(), old_vault);
+    }
+
+    /// Two wallets, one with a healthy keystore. The other's file holds nothing, or was altered.
+    #[test]
+    fn one_damaged_keystore_does_not_stop_the_upgrade_and_is_named_by_a_password_change() {
+        let lock = PersistenceLock(Arc::new(Mutex::new(())));
+        let mut profile = user_profile(PROFILE_ID);
+        let network = pq_profile_json(&profile.network).unwrap();
+        let mut sealed = Vec::new();
+        for (id, name, phrase) in [
+            ("w1", "Alder", TEST_PHRASE_A),
+            ("w2", "Birch", TEST_PHRASE_B),
+        ] {
+            let wallet = tauri_plugin_iceroot::seal_typed_for_profile(
+                &network,
+                secret_of(phrase),
+                tauri_plugin_iceroot::Zeroizing::new(PASSWORD.as_bytes().to_vec()),
+            )
+            .unwrap();
+            profile.wallets.push(WalletReference {
+                name: name.into(),
+                address: wallet.address.clone(),
+                public_key: Some(wallet.public_key.clone()),
+                index: Some(0),
+                ..phrase_wallet(id)
+            });
+            sealed.push(wallet.keystore.to_string());
+        }
+        let half = sealed[1].len() / 2;
+        let other = if sealed[1].as_bytes()[half] == b'A' {
+            "B"
+        } else {
+            "A"
+        };
+        let altered = format!("{}{other}{}", &sealed[1][..half], &sealed[1][half + 1..]);
+        for damaged in [String::new(), "\0".repeat(half), altered] {
+            // A profile of an older version: the healthy wallet is upgraded, the other one is left over.
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let vault = Arc::new(Mutex::new(VaultSession::default()));
+            let raw = serde_json::to_vec_pretty(&AppState {
+                version: 2,
+                theme: Theme::Dark,
+                user_profiles: vec![profile.clone()],
+            })
+            .unwrap();
+            fs::write(root.join(STATE_FILE_NAME), raw).unwrap();
+            write_keystore(root, PROFILE_ID, "w1", &sealed[0]).unwrap();
+            write_keystore(root, PROFILE_ID, "w2", &sealed[1]).unwrap();
+            let file = keystore_path(root, PROFILE_ID, "w2").unwrap();
+            fs::write(&file, &damaged).unwrap();
+            let began = profile_migrate_begin_in(
+                root,
+                root,
+                &lock,
+                &vault,
+                PROFILE_ID,
+                secret_of(PASSWORD),
+            )
+            .unwrap();
+            assert_eq!(began.auto_matched_wallet_ids, ["w1"]);
+            assert_eq!(began.remaining_legacy_wallet_ids, ["w2"]);
+            assert_eq!(fs::read(&file).unwrap(), damaged.as_bytes());
+
+            // A profile of today: the password stays, and the answer names the wallet.
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let vault = Arc::new(Mutex::new(VaultSession::default()));
+            profile_create_in(root, &lock, &vault, profile.clone(), secret_of(PASSWORD)).unwrap();
+            write_keystore(root, PROFILE_ID, "w1", &sealed[0]).unwrap();
+            write_keystore(root, PROFILE_ID, "w2", &sealed[1]).unwrap();
+            fs::write(keystore_path(root, PROFILE_ID, "w2").unwrap(), &damaged).unwrap();
+            let refused = profile_change_password_in(
+                root,
+                root,
+                &lock,
+                &vault,
+                PROFILE_ID,
+                secret_of(PASSWORD),
+                secret_of("replacement profile password"),
+                Instant::now(),
+                false,
+            )
+            .unwrap_err();
+            assert_eq!(refused.code, "KeystoreUnreadable");
+            assert!(refused.message.contains("keystore file of Birch"));
+            assert_eq!(
+                read_keystore(root, PROFILE_ID, "w1").unwrap().unwrap(),
+                sealed[0]
+            );
+            unlock(root, &lock, &vault);
+        }
     }
 
     fn interrupted_upgrade(dir: &Path, password_epoch: u64) -> Vec<u8> {
