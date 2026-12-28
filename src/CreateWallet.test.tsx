@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { CreateWalletFlow } from "./CreateWallet";
+import { addressTaken } from "./addressTaken";
 import { nextPhrase } from "./test/phrases";
 import { lockAll } from "./keys";
 import type { WalletReference } from "./storage";
@@ -404,6 +405,22 @@ test("after a failed save the sealed wallet is kept, and saving again reuses the
   const [[first], [second]] = onFinish.mock.calls;
   expect(second.address).toBe(first.address);
   expect(second.id).toBe(first.id);
+});
+
+test.each(["phrase", "watch"] as const)("a refusal because of a %s wallet with the address is final: the sealed wallet is not offered for saving again", async kind => {
+  const onFinish = vi.fn<Finish>(async wallet => { throw new Error(addressTaken([{ address: wallet.address, kind, name: "Savings" }], wallet.address)!); });
+  render(<CreateWalletFlow theme="dark" profileId="profile-1" onFinish={onFinish} onExit={() => {}} />);
+  const words = await backupWords();
+  confirmBackup();
+  verifyWords(words);
+  await screen.findByRole("heading", { name: "Name and save" });
+  fireEvent.click(createButton());
+
+  await screen.findByText(kind === "watch" ? /already tracks this address as Savings/ : /already a wallet of this profile/, {}, { timeout: 10_000 });
+  // Its keystore was removed with the refusal, so there is nothing left to save.
+  expect(createButton().textContent).toMatch(/^Create wallet/);
+  fireEvent.click(createButton());
+  expect(onFinish).toHaveBeenCalledOnce();
 });
 
 test("a lock while sealing waits for the paint seals nothing and saves nothing", async () => {

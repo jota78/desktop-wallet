@@ -9,6 +9,7 @@ import {
   Users, Vote, Wallet2, WalletMinimal, X, Moon, Palette, Sun, WifiOff
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { addressTaken } from "./addressTaken";
 import { nextNavItem, scrollItemIntoNav, useNavMore } from "./navScroll";
 import { AssetIllustration, IceLandscape } from "./Illustrations";
 import { emptyProfileIndex, isPinDeclined, networkDisplayLabel } from "./storage";
@@ -975,14 +976,14 @@ export default function App() {
     const current = latestUnlocked.current?.profile;
     if (!current) throw new Error("This profile is locked.");
     const profileId = current.id;
-    if (current.wallets.some(item => item.address === wallet.address)) {
+    const taken = addressTaken(current.wallets, wallet.address);
+    if (taken) {
       await removeKeystore(profileId, wallet.id).catch(() => undefined);
-      throw new Error("This address is already a wallet of this profile.");
+      throw new Error(taken);
     }
     const applied = await persistProfile(latest => {
-      if (latest.wallets.some(item => item.address === wallet.address)) {
-        throw new Error("This address is already a wallet of this profile.");
-      }
+      const takenNow = addressTaken(latest.wallets, wallet.address);
+      if (takenNow) throw new Error(takenNow);
       return { ...latest, wallets: [...latest.wallets, wallet], selectedWalletId: wallet.id };
     });
     // A lock that came while the save was under way left the sealed wallet saved in the profile; the locked screen stays.

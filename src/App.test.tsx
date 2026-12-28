@@ -2026,7 +2026,7 @@ const savedWallets = () => testVault.mocks.save.mock.calls.flatMap(([profile]) =
  * returns the words its backup step then shows.
  */
 async function startCreate(): Promise<string[]> {
-  fireEvent.click(await screen.findByRole("button", { name: "Create wallet" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "Create wallet" }))[0]);
   const cover = await screen.findByRole("button", { name: COVER });
   expect(document.querySelectorAll(".phrase-word")).toHaveLength(0);
   fireEvent.click(cover);
@@ -2104,6 +2104,21 @@ test("a keystore that cannot be sealed leaves no wallet in metadata, and retryin
   await screen.findByText("Wallet created");
   expect(testVault.mocks.sealNew).toHaveBeenCalledTimes(2);
   expect(new Set(savedWallets().map(wallet => wallet.id))).toEqual(new Set([testVault.mocks.sealNew.mock.calls[1][1]]));
+});
+
+test("an address the profile already tracks is refused with what to delete first, and its keystore goes", async () => {
+  mocks.open.mockResolvedValue({ net, nethash: net.chain.nethash });
+  const state = emptyState();
+  testVault.seed({ ...state, userProfiles: [{ ...state.userProfiles[0], selectedWalletId: "savings", wallets: [{ id: "savings", name: "Savings", kind: "watch", address: "tice1qnew1", createdAt: "2026-01-01" }] }] });
+  render(<App />);
+  await unlockFromChooser("Empty profile");
+  fireEvent.click(await screen.findByRole("button", { name: "Wallets" }));
+  await reachNameAndSave(await startCreate());
+  fireEvent.click(screen.getByRole("button", { name: /Create wallet/ }));
+
+  await screen.findByText("This profile already tracks this address as Savings. Delete that tracked wallet, then import the recovery phrase again.", {}, { timeout: 10_000 });
+  expect(stores.remove).toHaveBeenCalledWith("empty", testVault.mocks.sealNew.mock.calls[0][1]);
+  expect(testVault.currentProfile("empty")!.wallets.map((wallet: { id: string }) => wallet.id)).toEqual(["savings"]);
 });
 
 test("a reset rolled back before removal keeps the profile open for a password retry", async () => {
