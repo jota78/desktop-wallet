@@ -83,6 +83,24 @@ test.each(["before review", "before signing", "confirmed after review"])("a hold
   expect(screen.queryByLabelText("Signed name permission")).toBeNull();
 });
 
+test.each([[28, true], [29, false]])("a permission until block 30 that was reviewed at block 20 is signed at block %i: %s", async (block, signed) => {
+  const { props, command } = testOperationScreen({ kind: "name-authorization", name: "alder", holder: FUNDED_ADDRESS, claimant: other, holderNonce: "1", expiry: 30 });
+  props.operations.identity.mockResolvedValue({ ...identity, name: "alder", nonce: 1n });
+  let height = 20;
+  props.operations.accountNonces.mockImplementation(async () => ({ nonce: 1n, mempoolNonce: 1n, height }));
+  render(<NamesPage {...props} canSign height={20n} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Give permission to claim a name" }));
+  fireEvent.change(screen.getByLabelText("New holder address"), { target: { value: other } });
+  fireEvent.change(screen.getByLabelText("Expiry block"), { target: { value: "30" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review permission" }));
+  const sign = await screen.findByRole("button", { name: "Sign permission" });
+  height = block;
+  fireEvent.click(sign);
+  if (signed) await screen.findByLabelText("Signed name permission");
+  else expect((await screen.findByRole("alert")).textContent).toContain("Enter a later expiry block");
+  expect(command.mock.calls.some(([name]) => name === "id_name_authorization_sign")).toBe(signed);
+});
+
 test("name permission is signed separately and can be copied without a broadcast", async () => {
   const { props, command } = testOperationScreen({ kind: "name-authorization", name: "alder", holder: FUNDED_ADDRESS, claimant: other, holderNonce: "1", expiry: 30 });
   props.operations.identity.mockResolvedValue({ ...identity, name: "alder", nonce: 1n });

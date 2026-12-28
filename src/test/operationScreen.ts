@@ -65,7 +65,7 @@ export function testOperationScreen(details: Record<string, unknown>, chain: key
         balance: vi.fn(async () => 1_000_000_000_000_000_000n),
         assetBalances: vi.fn(),
         identity: vi.fn(),
-        accountNonces: vi.fn(async () => ({ nonce: 1n, mempoolNonce: 1n })),
+        accountNonces: vi.fn(async () => ({ nonce: 1n, mempoolNonce: 1n, height: 20 })),
         votingOptions: vi.fn(),
         votingValidators: vi.fn(async (): Promise<VoteCandidate[]> => []),
         session: (onSent: () => void, onVoteRefusal?: VoteRefusal) => new TransferSession({

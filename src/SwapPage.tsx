@@ -139,6 +139,21 @@ function MakeOffer(props: DataProps) {
     return BigInt(status.height);
   }
 
+  /** What an offer needs of this account now: asked before the review and again before the signature, since the account can move in between. */
+  async function checkMaker(gives: AssetRef, units: string, until: string) {
+    const liveHeight = await readLiveHeight();
+    const expiryProblem = offerExpiryProblem(until, liveHeight);
+    if (expiryProblem) throw new Error(expiryProblem);
+    // An offer of more than the account holds is refused here, before anything is drafted or signed.
+    await refuseOfferShort(query => operations.read(query), wallet.address, gives, BigInt(units));
+    const record = await operations.read(reader => readAccountRecord(reader, wallet.address));
+    requireNoPending(record, "Make the offer");
+    const freshHeight = BigInt(record.height) > liveHeight ? BigInt(record.height) : liveHeight;
+    const freshExpiryProblem = offerExpiryProblem(until, freshHeight);
+    if (freshExpiryProblem) throw new Error(freshExpiryProblem);
+    return record;
+  }
+
   async function prepare() {
     setBusy(true); setProblem("");
     try {
@@ -152,16 +167,7 @@ function MakeOffer(props: DataProps) {
       const giveUnits = assetUnits(giveAmount.trim(), give.decimals);
       const wantUnits = assetUnits(wantAmount.trim(), want.decimals);
       if (BigInt(giveUnits) === 0n || BigInt(wantUnits) === 0n) throw new Error("Both amounts must be more than zero.");
-      const liveHeight = await readLiveHeight();
-      const expiryProblem = offerExpiryProblem(expiry, liveHeight);
-      if (expiryProblem) throw new Error(expiryProblem);
-      // An offer of more than the account holds is refused here, before anything is drafted.
-      await refuseOfferShort(query => operations.read(query), wallet.address, give, BigInt(giveUnits));
-      const record = await operations.read(reader => readAccountRecord(reader, wallet.address));
-      requireNoPending(record, "Make the offer");
-      const freshHeight = BigInt(record.height) > liveHeight ? BigInt(record.height) : liveHeight;
-      const freshExpiryProblem = offerExpiryProblem(expiry, freshHeight);
-      if (freshExpiryProblem) throw new Error(freshExpiryProblem);
+      const record = await checkMaker(give, giveUnits, expiry);
       const terms = { give: { asset: give.id, amount: giveUnits }, want: { asset: want.id, amount: wantUnits }, expiryHeight: Number(expiry), makerNonce: record.nonce.toString() };
       await dispose();
       // The account's current record says which keys sign the offer (a rotated, second-key or multisig account is not signed by this wallet's own key alone).
@@ -187,9 +193,8 @@ function MakeOffer(props: DataProps) {
     setBusy(true); setProblem("");
     try {
       await operations.platform.lockSettled();
-      const liveHeight = await readLiveHeight();
-      const expiryProblem = offerExpiryProblem(String(current.terms.expiryHeight), liveHeight);
-      if (expiryProblem) throw new Error(expiryProblem);
+      const record = await checkMaker(current.names[current.terms.give.asset]!, current.terms.give.amount, String(current.terms.expiryHeight));
+      if (record.nonce.toString() !== current.terms.makerNonce) throw new Error("The account changed. Review the offer again.");
       const made = await operations.platform.command<{ offer: string }>("id_offer_sign", { draft: current.draft, carryKey: current.carry });
       // The draft is spent. The file must read as the offer that was shown.
       held.current.draft = null;

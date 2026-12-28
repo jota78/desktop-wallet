@@ -3,6 +3,7 @@ import { Copy } from "lucide-react";
 import { afterPaint } from "./afterPaint";
 import { requireNoPending } from "./chainReads";
 import { Flow } from "./Flow";
+import { nameExpiryProblem } from "./shared/wallet-ops/forms";
 import { subscribeLocks } from "./keys";
 import { useOnLock } from "./onLock";
 import type { FillMax } from "./MaxAmount";
@@ -191,14 +192,18 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
     }
   }
 
-  async function checkHolder(reviewedNonce?: string) {
+  async function checkHolder(reviewed?: { readonly holderNonce: string; readonly expiry: number }) {
     setCheckingNames(true);
     const record = await operations.accountNonces();
     if (signal.aborted) return;
     operations.requireIdentity();
     requireNoPending(record, "Give the permission");
-    if (reviewedNonce !== undefined && record.nonce.toString() !== reviewedNonce) {
+    if (reviewed && record.nonce.toString() !== reviewed.holderNonce) {
       throw new Error("The holder’s account changed. Review the permission again.");
+    }
+    // The form refused a block that is too early, but blocks go on while the review is open.
+    if (reviewed && nameExpiryProblem(reviewed.expiry, record.height)) {
+      throw new Error("The permission would expire before it can be used. Enter a later expiry block.");
     }
     setCheckingNames(false);
   }
@@ -297,7 +302,7 @@ function OperationPane({ operations, walletName, title, form, ready, children, a
         operations.requireIdentity();
       }
       if (view.review?.kind === "permission") {
-        await checkHolder(view.review.preview.holderNonce);
+        await checkHolder(view.review.preview);
         if (signal.aborted) return;
       }
       if (!view.kept && recipientNames) {

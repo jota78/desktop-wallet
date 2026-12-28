@@ -637,6 +637,43 @@ test("making a swap offer is refused while the account has a transaction waiting
   expect(made.command).toHaveBeenCalledWith("id_draft_offer", expect.anything());
 });
 
+test.each(["has sent something else", "has a transaction waiting", "holds less than it gives"])("an offer is not signed when the account %s since the review", async change => {
+  let nonce = "1", waiting = "1", balance = 5n * 10n ** 18n;
+  const reader = {
+    ...lockReader([]),
+    account: async () => ({ balance }),
+    post: async (base: string, route: string, body: Record<string, unknown>) => route === "/account/details"
+      ? { address: FUNDED_ADDRESS, nonce, mempool_nonce: waiting, block_identifier: { index: 40, hash: "b".repeat(64) }, authentication: { state: "none" } }
+      : lockReader([]).post(base, route, body),
+  };
+  const made = account({}, { reader });
+  vi.spyOn(made.props.operations, "pin").mockReturnValue(pin);
+  const answer = made.command.getMockImplementation();
+  made.command.mockImplementation((async (name: string, args: Record<string, unknown>) => {
+    if (name !== "id_draft_offer") return answer ? answer(name, args) : undefined;
+    const terms = JSON.parse(String(args["terms"]));
+    return { draft: 7, preview: JSON.stringify({ kind: "offer", id: "ef".repeat(32), maker: FUNDED_ADDRESS, ...terms, chainId: pin.chainId, genesisHash: pin.genesisHash, network: "devnet" }) };
+  }) as never);
+  render(<SwapPage {...made.props} height={40n} />);
+  fireEvent.click(screen.getByRole("button", { name: "Make an offer" }));
+  await within(screen.getByLabelText("You want")).findByRole("option", { name: /GOLD/ });
+  fireEvent.change(screen.getByLabelText("Amount you give in ROOT"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("You want"), { target: { value: GOLD.id } });
+  fireEvent.change(screen.getByLabelText("Amount you want"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Expiry block"), { target: { value: "50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review the offer" }));
+  const sign = await screen.findByRole("button", { name: "Sign the offer" });
+  if (change === "has sent something else") nonce = waiting = "2";
+  else if (change === "has a transaction waiting") waiting = "2";
+  else balance = 10n ** 18n;
+  fireEvent.click(sign);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/The account changed\. Review the offer again|Make the offer once it is in a block|less than the 3 ROOT the offer gives/);
+  expect(made.command).not.toHaveBeenCalledWith("id_offer_sign", expect.anything());
+  expect(made.command).toHaveBeenCalledWith("id_draft_release", { draft: 7 });
+  // What was typed is still there for the next review.
+  expect(screen.getByLabelText<HTMLInputElement>("Amount you give in ROOT").value).toBe("3");
+});
+
 test("a time lock that is not open yet is refused before it is reviewed, and one that is open is reviewed", async () => {
   lockPage([wireLock({})]);
   fireEvent.click(await screen.findByLabelText(`Claim 5 GOLD from lock ${LOCK.slice(0, 8)}`));

@@ -110,8 +110,8 @@ export function walletOperations(net: Network, setting: NetworkSetting, profileI
     burnMinimum: (): bigint | null => connected?.config.burnMinimum ?? null,
     identity: () => read(current => current.accountIdentity(wallet.address)),
     accountNonces: () => read(async current => {
-      const { nonce, mempoolNonce } = await readAccountRecord(current, wallet.address);
-      return { nonce, mempoolNonce };
+      const { nonce, mempoolNonce, height } = await readAccountRecord(current, wallet.address);
+      return { nonce, mempoolNonce, height };
     }),
     resolveName: (name: string) => read(async () => {
       if (!connected) throw new Error("Confirm the network before looking up names.");
