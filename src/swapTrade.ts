@@ -54,7 +54,7 @@ async function checkTip(reader: HeartwoodReader) {
 
 const hash = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{64}$/.test(id);
 
-async function readTrader(reader: HeartwoodReader, address: string, trading: boolean) {
+async function readTrader(reader: HeartwoodReader, address: string, trading: boolean, single = "Swap requires a single-key account with a verifiable key.") {
   const answer = await ask(reader, "relay", "/account/details", { account_identifier: { address }, include_keys: true });
   const record = parseAccountRecord(answer, address);
   const auth = answer.authentication as { key?: unknown };
@@ -62,7 +62,7 @@ async function readTrader(reader: HeartwoodReader, address: string, trading: boo
   const key = auth.key;
   requireSwap((state === "none" && record.nonce === 0n && key === undefined && keyId === undefined) ||
     (state === "key" && record.nonce > 0n && hash(keyId) && typeof key === "string" && /^[0-9a-f]{3904}$/.test(key)),
-    "Swap requires a single-key account with a verifiable key.");
+    single);
   requireSwap(record.nonce < (1n << 64n) - 1n && record.nonce === record.mempoolNonce,
     "An account has pending activity or cannot use another nonce. Wait and request fresh terms.");
   requireSwap(!trading || answer.exists === true, "Fund both Testnet accounts before trading.");
@@ -76,12 +76,11 @@ async function readTrader(reader: HeartwoodReader, address: string, trading: boo
   return {
     record, key: typeof key === "string" ? key : null, keyId: keyId ?? null,
     block: (answer.block_identifier as { hash: string }).hash,
-    checkFunds(side: Terms["give"], fee: string) {
+    checkFunds(side: Terms["give"], fee: string, short = "The spendable balance does not cover this exchange and its network fee.") {
       const root = balances.get(ROOT_ASSET_ID) ?? 0n;
       const amount = BigInt(side.amount);
       requireSwap(side.asset === ROOT_ASSET_ID ? root >= amount + BigInt(fee)
-        : (balances.get(side.asset) ?? 0n) >= amount && root >= BigInt(fee),
-      "The spendable balance does not cover this exchange and its network fee.");
+        : (balances.get(side.asset) ?? 0n) >= amount && root >= BigInt(fee), short);
     },
   };
 }
@@ -150,7 +149,7 @@ export async function prepareSwap(ops: AccountOperations, request: SwapRequest, 
     const other = imported?.maker;
     const [tip, me, them] = await ops.read(reader => Promise.all([
       checkTip(reader), readTrader(reader, account, request.method !== "connectSwap"),
-      other ? readTrader(reader, other, true) : undefined,
+      other ? readTrader(reader, other, true, "The maker's account is no longer signed by one key, which Swap requires. Choose another offer.") : undefined,
     ]));
     for (const trader of [me, them]) {
       if (trader) requireSwap(trader.record.height === tip.height && trader.block === tip.hash,
@@ -178,9 +177,11 @@ export async function prepareSwap(ops: AccountOperations, request: SwapRequest, 
       await verifyOffer(p.offerFile, maker, p.takerNonce, imported.id);
       me.checkFunds(terms.want, p.fee);
     }
-    requireSwap(terms.makerNonce === maker.record.nonce.toString(), "The maker nonce has changed. Ask for a new offer.");
+    requireSwap(terms.makerNonce === maker.record.nonce.toString(), them ? "The maker nonce has changed. Ask for a new offer."
+      : "This account's nonce has changed since Swap prepared this offer. Make the offer again on Swap.");
     requireSwap(terms.expiryHeight > tip.height + 1 && terms.expiryHeight <= 0xffffffff, "This offer cannot be filled in the next block.");
-    maker.checkFunds(terms.give, "0");
+    maker.checkFunds(terms.give, "0", them ? "The maker no longer holds what this offer gives. Ask for a new offer."
+      : "This account does not hold what the offer gives.");
     const [give, want] = await ops.read(reader => Promise.all([asset(reader, terms.give.asset), asset(reader, terms.want.asset)]));
     check();
     review.makerKey = maker.keyId;

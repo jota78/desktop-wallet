@@ -308,6 +308,24 @@ test.each(["fee", "feeFloor", "nonce", "sender", "kind", "memo", "network", "cha
   },
 );
 
+test("a refused offer names the side that is short or has moved", async () => {
+  const taking = await fixture("takeSwapOffer");
+  taking.a.balances[1].value = "499";
+  await expect(taking.prepare()).rejects.toThrow("The maker no longer holds what this offer gives. Ask for a new offer.");
+  const twoKeys = await fixture("takeSwapOffer");
+  Object.assign(twoKeys.a.authentication, { state: "key_and_second", second_key_id: "f".repeat(64) });
+  await expect(twoKeys.prepare()).rejects.toThrow("The maker's account is no longer signed by one key, which Swap requires. Choose another offer.");
+  const ownTwoKeys = await fixture("takeSwapOffer");
+  Object.assign(ownTwoKeys.b.authentication, { state: "key_and_second", second_key_id: "f".repeat(64) });
+  await expect(ownTwoKeys.prepare()).rejects.toThrow("Swap requires a single-key account with a verifiable key.");
+  const making = await fixture("signSwapOffer");
+  making.a.balances[1].value = "499";
+  await expect(making.prepare()).rejects.toThrow("This account does not hold what the offer gives.");
+  const moved = await fixture("signSwapOffer");
+  moved.a.nonce = moved.a.mempool_nonce = "4";
+  await expect(moved.prepare()).rejects.toThrow("This account's nonce has changed since Swap prepared this offer. Make the offer again on Swap.");
+});
+
 test.each(["maker", "chainId", "kind", "terms", "nonce", "balance"])(
   "the maker refuses a changed %s before signing", async field => {
     const f = await fixture("signSwapOffer");
