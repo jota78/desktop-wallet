@@ -651,6 +651,30 @@ test("a time lock that is not open yet is refused before it is reviewed, and one
   expect((await screen.findByRole("button", { name: "Review transaction" }) as HTMLButtonElement).disabled).toBe(false);
 });
 
+test("the claim page of a time lock notices the block that opens the lock", async () => {
+  const second = "2c".repeat(32);
+  const locks = [wireLock({}), wireLock({ lock_id: second })];
+  const reader = lockReader(locks);
+  const { props } = account({}, { reader });
+  vi.spyOn(props.operations, "read").mockImplementation((async (query: (r: never) => Promise<unknown>) => query(reader as never)) as never);
+  const view = render(<LocksPage {...props} height={40n} />);
+  for (const id of [LOCK, second]) fireEvent.click(await screen.findByLabelText(`Claim 5 GOLD from lock ${id.slice(0, 8)}`));
+  fireEvent.click(screen.getByRole("button", { name: "Claim the chosen locks" }));
+  const review = () => screen.getByRole("button", { name: "Review transaction" }) as HTMLButtonElement;
+  expect(await screen.findByText(/A lock in this list is not open yet/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/^Memo/), { target: { value: "rent" } });
+  // One of the two opens: the other one still holds the claim back.
+  locks[0] = wireLock({ claimable_now: true });
+  view.rerender(<LocksPage {...props} height={41n} />);
+  expect(await screen.findByText("Ready to claim")).toBeTruthy();
+  expect(review().disabled).toBe(true);
+  locks[1] = wireLock({ lock_id: second, claimable_now: true });
+  view.rerender(<LocksPage {...props} height={42n} />);
+  await waitFor(() => expect(review().disabled).toBe(false));
+  expect(screen.queryByText(/not open yet/i)).toBeNull();
+  expect((screen.getByLabelText(/^Memo/) as HTMLInputElement).value).toBe("rent");
+});
+
 test("locks beyond the first 300 are reached with Show more, and the screen says how many are shown of how many", async () => {
   const hex = (index: number) => index.toString(16).padStart(4, "0").repeat(16);
   const rows = Array.from({ length: 305 }, (_, index) => wireLock({ lock_id: hex(index), kind: "time-lock", role: "recipient", claimable_now: true }));

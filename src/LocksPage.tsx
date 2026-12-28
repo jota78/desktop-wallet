@@ -258,8 +258,18 @@ function TimeLockFlow(props: DataProps) {
   </RequestFlow>;
 }
 
-function TimeLockClaimFlow({ locks, ...props }: DataProps & { locks: readonly AccountLock[] }) {
+function TimeLockClaimFlow({ locks: ticked, ...props }: DataProps & { locks: readonly AccountLock[] }) {
   const [memo, setMemo] = useState("");
+  const address = props.operations.wallet().address;
+  // The locks are those of the list at the moment they were ticked. While one is not open yet, the list is read again at every block.
+  const [opened, setOpened] = useState<readonly string[]>([]);
+  const waiting = ticked.some(lock => !lock.claimableNow && !opened.includes(lock.id));
+  const fresh = useChain(props.operations, [address, waiting ? props.height : null],
+    async reader => waiting ? (await readAccountLocksFrom(reader, address, { role: "recipient" })).locks : null, "");
+  useEffect(() => {
+    if (fresh.data) setOpened(before => [...new Set([...before, ...fresh.data!.filter(lock => lock.claimableNow).map(lock => lock.id)])]);
+  }, [fresh.data]);
+  const locks = ticked.map(lock => opened.includes(lock.id) ? { ...lock, claimableNow: true } : lock);
   const asset = refOf(locks[0]!);
   const ids = locks.map(lock => lock.id);
   return <RequestFlow {...props} title={`Claim locked ${safe(asset.symbol)}`} form={{ ids, memo }} ready={locks.every(lock => lock.claimableNow)}
