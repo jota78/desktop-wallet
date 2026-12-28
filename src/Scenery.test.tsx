@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { AvatarPicker, avatarOptions } from "./Avatar";
 import { BackgroundPicker, WalletBackdrop, backgroundOptions } from "./Background";
 import { AppearanceFlow } from "./AppearanceFlow";
+import { PqError } from "./pqKeys";
 import { resolveBackground } from "./scenery";
 import vaultFixture from "./test/fixtures/upgrade-0.1.10/vault-payload.json";
 import { parseUserProfile, validAvatarId, validBackgroundId } from "./storage";
@@ -76,4 +77,14 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: "Save appearance" }));
   await screen.findByText("Made yours.");
   expect(onSave.mock.calls).toEqual(expected ? [expected] : []);
+});
+
+test("a refused save of the appearance says why", async () => {
+  const why = "The wallet data changed in another window. Lock and open this profile again.";
+  render(<AppearanceFlow name="North Shore Savings" avatarId="avatar-07" backgroundId="roots" backgroundMotion
+    onSave={vi.fn(async () => { throw new PqError("VaultChanged", why); })} onPreview={vi.fn()} onExit={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Use initials" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose background" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save appearance" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(why);
 });

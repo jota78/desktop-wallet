@@ -1087,6 +1087,17 @@ test("a wallet's detail editor saves its own label, cancels a preset and restore
   expectGreetingPortrait("Flint");
 });
 
+test("a refused save of a wallet icon says why, and the choice stays", async () => {
+  await openIconProfile();
+  const wallet = await walletIconEditor("Main");
+  fireEvent.click(wallet.button("Gem"));
+  const why = "The wallet data changed in another window. Lock and open this profile again.";
+  testVault.mocks.save.mockRejectedValueOnce(new PqError("VaultChanged", why));
+  fireEvent.click(wallet.button("Save"));
+  expect((await wallet.editor.findByRole("alert")).textContent).toBe(why);
+  expect(wallet.button("Gem").getAttribute("aria-pressed")).toBe("true");
+});
+
 test("the wallet band shows the full address, never a shortened one", async () => {
   // A saved reference may hold an address longer than this network's, kept from another network.
   const [recorded] = recordedAddresses();

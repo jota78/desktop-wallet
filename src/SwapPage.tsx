@@ -131,8 +131,9 @@ function MakeOffer(props: DataProps) {
   const wantId = wantPick === OTHER ? wantOther.trim().toLowerCase() : wantPick;
 
   async function readLiveHeight(): Promise<bigint> {
-    let status: { readonly height?: unknown } | null = null;
-    try { status = await operations.read(reader => reader.status()); } catch { status = null; }
+    let status: { readonly height?: unknown } | null;
+    try { status = await operations.read(reader => reader.status()); }
+    catch (reason) { throw new Error(`The current block height is unavailable. ${pqErrorText(reason, "Try again in a moment.")}`); }
     if (!status || typeof status.height !== "number" || !Number.isSafeInteger(status.height) || status.height < 0) {
       throw new Error("The current block height is unavailable. Wait for the network to sync before preparing an offer.");
     }

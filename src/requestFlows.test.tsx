@@ -510,7 +510,8 @@ test("making a swap offer fails closed without a live height, refreshes before r
   fireEvent.change(screen.getByLabelText("Amount you want"), { target: { value: "2" } });
   fireEvent.change(screen.getByLabelText("Expiry block"), { target: { value: "42" } });
   fireEvent.click(screen.getByRole("button", { name: "Review the offer" }));
-  expect((await screen.findByRole("alert")).textContent).toMatch(/current block height is unavailable/i);
+  // It says why, and a failed read is no reason to wait for a sync.
+  expect((await screen.findByRole("alert")).textContent).toBe("The current block height is unavailable. offline");
   expect(offline.command).not.toHaveBeenCalled();
   cleanup();
 
