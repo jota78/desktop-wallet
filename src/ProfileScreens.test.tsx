@@ -100,6 +100,44 @@ test("removing a locked profile supports Forgot password exact-name confirmation
   await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("profile", { forceConfirmName: "Savings" }));
 });
 
+test.each([
+  ["two spaces", "My  savings", "My savings"],
+  ["a no-break space", "My\u00a0savings", "My savings"],
+  ["an accent in two parts", "Cafe\u0301", "Caf\u00e9"],
+  ["a character that draws nothing", "Sav\u200bings", "Savings"],
+])("a profile name with %s is confirmed by typing it as it looks", async (_what, name, typed) => {
+  const onRemove = vi.fn(async () => {});
+  render(<ProfileChooser theme="dark" profiles={[summary({ name })]} error={null} onSelect={() => {}} onCreate={() => {}} onRename={async () => {}} onRemove={onRemove} />);
+  fireEvent.click(screen.getByRole("button", { name: /^Remove / }));
+  fireEvent.click(screen.getByRole("button", { name: "Forgot password? Remove from device" }));
+  const confirm = screen.getByLabelText(/to confirm removal$/);
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Remove profile" });
+  for (const other of ["", "My", "Mysavings", "my savings", `${typed}x`]) {
+    fireEvent.change(confirm, { target: { value: other } });
+    expect(submit.disabled, other).toBe(true);
+  }
+  fireEvent.change(confirm, { target: { value: typed } });
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("profile", { forceConfirmName: name }));
+});
+
+test("a profile name that draws nothing at all is confirmed only by pasting it", async () => {
+  const onRemove = vi.fn(async () => {});
+  render(<ProfileChooser theme="dark" profiles={[summary({ name: "\u200b" })]} error={null} onSelect={() => {}} onCreate={() => {}} onRename={async () => {}} onRemove={onRemove} />);
+  fireEvent.click(screen.getByRole("button", { name: /^Remove / }));
+  fireEvent.click(screen.getByRole("button", { name: "Forgot password? Remove from device" }));
+  const confirm = screen.getByLabelText(/to confirm removal$/);
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Remove profile" });
+  for (const other of ["", " ", "\u00ad", "x"]) {
+    fireEvent.change(confirm, { target: { value: other } });
+    expect(submit.disabled, JSON.stringify(other)).toBe(true);
+  }
+  fireEvent.change(confirm, { target: { value: "\u200b" } });
+  fireEvent.click(submit);
+  await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("profile", { forceConfirmName: "\u200b" }));
+});
+
 test("a legacy profile shows an Upgrade needed badge and removes via exact profile name", async () => {
   const onRemove = vi.fn(async () => {});
   render(<ProfileChooser theme="dark" profiles={[summary({ requiresMigration: true })]} error={null} onSelect={() => {}} onCreate={() => {}} onRename={async () => {}} onRemove={onRemove} />);

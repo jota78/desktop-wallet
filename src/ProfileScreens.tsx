@@ -49,6 +49,11 @@ const welcomePoints = [
   { icon: ArrowRightLeft, title: "Migrate in, move on", line: "Certified arrivals, recorded exits. The record continues." }
 ];
 
+/** A name as the page draws it: any run of spaces, no-break ones too, looks like one space, and some characters draw nothing. */
+const asShown = (name: string) => name.normalize("NFC").replace(/\p{Default_Ignorable_Code_Point}/gu, "").replace(/\s+/g, " ").trim();
+/** Whether `typed` is `name` as it is drawn. A name that draws nothing at all has to be pasted as it is. */
+const confirmsName = (typed: string, name: string) => asShown(name) === "" ? typed.trim() === name : asShown(typed) === asShown(name);
+
 export type RemoveProfileAuth = { readonly password?: string; readonly forceConfirmName?: string };
 
 /** Keep the chosen portrait, but never derive initials or an accessible label from a hidden name. */
@@ -120,7 +125,7 @@ export function ProfileChooser({
     }
     if (action.kind === "remove") {
       if (forgotPassword || action.profile.requiresMigration) {
-        if (confirmName.trim() !== action.profile.name) {
+        if (!confirmsName(confirmName, action.profile.name)) {
           setSaveError("Type the exact profile name to remove this profile.");
           return;
         }
@@ -137,7 +142,7 @@ export function ProfileChooser({
       if (lockCount() !== before) throw new Error("The profile locked. Try again.");
       if (action.kind === "remove") {
         const auth: RemoveProfileAuth = forgotPassword || action.profile.requiresMigration
-          ? { forceConfirmName: confirmName.trim() }
+          ? { forceConfirmName: action.profile.name }
           : { password };
         await onRemove(action.profile.id, auth);
       } else {
@@ -156,7 +161,7 @@ export function ProfileChooser({
     const profile = action.profile;
     const removing = action.kind === "remove";
     const useNameConfirm = removing && (forgotPassword || profile.requiresMigration);
-    const nameMatches = confirmName.trim() === profile.name;
+    const nameMatches = confirmsName(confirmName, profile.name);
     const confirmationName = !profile.hideName || showName ? profile.name : null;
     return <ProfileFlowScreen theme={theme} backgroundId={profile.backgroundId} backgroundMotion={profile.backgroundMotion} banner={banner}>
       <Flow title={removing ? "Remove profile" : "Rename profile"} current={step}
