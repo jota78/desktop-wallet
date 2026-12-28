@@ -71,18 +71,16 @@ export async function loadWalletData(net: Network, refs: readonly WalletRef[], o
   }
   // Share an address lookup only within this read. Each block, profile or manual refresh starts fresh.
   const accounts = new Map<string, Promise<AccountInfo>>();
-  const readingWallets = Promise.all(
-    readable.map(async (ref) => {
-      // An address the chain has never seen reads as an empty account, not as an error.
-      let lookup = accounts.get(ref.address);
-      if (!lookup) {
-        lookup = net.accounts.get(ref.address);
-        accounts.set(ref.address, lookup);
-      }
-      const info = await lookup;
-      return { ref, info, balance: info.balances.find(balance => balance.asset === net.token.assetId)?.amount ?? 0n };
-    }),
-  );
+  const readingWallets = readInTurn(readable, async (ref) => {
+    // An address the chain has never seen reads as an empty account, not as an error.
+    let lookup = accounts.get(ref.address);
+    if (!lookup) {
+      lookup = net.accounts.get(ref.address);
+      accounts.set(ref.address, lookup);
+    }
+    const info = await lookup;
+    return { ref, info, balance: info.balances.find(balance => balance.asset === net.token.assetId)?.amount ?? 0n };
+  });
   // Overlap the first directory page with the accounts. Observe an early page failure immediately,
   // but keep account errors first and never request further pages if an account failed.
   const firstPage = Promise.allSettled([directoryPage(net, 1)]);
@@ -91,6 +89,27 @@ export async function loadWalletData(net: Network, refs: readonly WalletRef[], o
   if (first.status === "rejected") throw first.reason;
   const directory = await readDirectory(net, first.value);
   return { wallets, unreadable, ...directory, height };
+}
+
+/**
+ * Wallets read at one time. A relay answers eight requests of one client at once and refuses the next with
+ * `unavailable` (`docs/spec/api.md`, limits), and one refused read fails the whole load. The rest stays free for the
+ * validator directory and for what an open page reads.
+ */
+const WALLETS_AT_ONCE = 4;
+
+/** `read` for every item, in order of the list, at most `WALLETS_AT_ONCE` at one time. After a failure nothing more starts. */
+async function readInTurn<A, B>(items: readonly A[], read: (item: A) => Promise<B>): Promise<B[]> {
+  const out = new Array<B>(items.length);
+  let next = 0;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(WALLETS_AT_ONCE, items.length) }, async () => {
+    while (next < items.length && !failed) {
+      const i = next++;
+      try { out[i] = await read(items[i]!); } catch (error) { failed = true; throw error; }
+    }
+  }));
+  return out;
 }
 
 /** The page size of the directory read: the node API's largest, as the SDK's own reader asks. */

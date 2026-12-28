@@ -4,6 +4,7 @@ import { BadResponse } from "./iceRootErrors";
 import { STATUS_WORDS, addressProblem, formatAmount, historyOf, loadWalletData, productionText, safeText, uptime } from "./walletData";
 import { RECORDED } from "./test/heartwoodReplay";
 import { recordedAddresses, recordedHistories, recordedNetwork } from "./test/replay";
+import { addressFor } from "./test/addresses";
 
 let net: Network;
 let requests: string[];
@@ -320,4 +321,39 @@ test("words a validator's lifetime production from its produced blocks and assig
   expect(productionText(at(1204n, 0n))).toBe("100% of slots produced · 1204 blocks");
   expect(productionText(at(0n, 0n))).toBe("No slots yet · 0 blocks");
   expect(productionText(at(0n, 3n))).toBe("0% of slots produced · 0 blocks");
+});
+
+test("a profile of many wallets stays within the eight requests a relay answers one client at once", async () => {
+  // docs/spec/api.md, limits: an eighth of `options.edge.maxInFlight` (64), then `unavailable` at once.
+  const { net: local } = await recordedNetwork();
+  const info = await local.accounts.get(recordedAddresses()[0]);
+  const first = await local.validators.list();
+  let live = 0;
+  let most = 0;
+  const answer = async <T,>(value: T): Promise<T> => {
+    live += 1;
+    most = Math.max(most, live);
+    try {
+      if (live > 8) throw new Error("The network is unavailable. Try again in a moment.");
+      await new Promise(resolve => setTimeout(resolve, 1));
+      return value;
+    } finally {
+      live -= 1;
+    }
+  };
+  vi.spyOn(local.accounts, "get").mockImplementation(address => answer({ ...info, address }));
+  vi.spyOn(local.validators, "list").mockImplementation(() => answer({ ...first, hasNext: false }));
+  const refs = Array.from({ length: 30 }, (_, i) => ({ id: `w${i}`, name: `Wallet ${i}`, address: addressFor(`many-${i}`) }));
+  const data = await loadWalletData(local, refs, { afterWatch: true });
+  expect(data.wallets.map(view => view.ref)).toEqual(refs);
+  expect(data.wallets.map(view => view.info.address)).toEqual(refs.map(ref => ref.address));
+  expect(most).toBeLessThanOrEqual(5);
+});
+
+test("no further wallet is read after one read failed", async () => {
+  const { net: local } = await recordedNetwork();
+  const get = vi.spyOn(local.accounts, "get").mockRejectedValue(new Error("no answer"));
+  const refs = Array.from({ length: 30 }, (_, i) => ({ id: `w${i}`, name: `Wallet ${i}`, address: addressFor(`many-${i}`) }));
+  await expect(loadWalletData(local, refs, { afterWatch: true })).rejects.toThrow("no answer");
+  expect(get.mock.calls.length).toBeLessThanOrEqual(4);
 });

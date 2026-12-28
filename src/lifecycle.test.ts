@@ -229,7 +229,8 @@ test("keeps at most one wallet read in flight and one waiting, however many bloc
   for (let block = 0; block < 20; block += 1) report!(blockEvent());
   await vi.waitFor(() => {
     expect(readsStarted()).toBeGreaterThan(0);
-    expect(heldAnswers()).toBe(12 * readsStarted());
+    // Four wallets are read at one time (walletData.ts, `WALLETS_AT_ONCE`).
+    expect(heldAnswers()).toBe(4 * readsStarted());
   });
   expect(readsStarted()).toBe(1);
   // A refresh meanwhile starts no read either: it settles with the read after the held one.
