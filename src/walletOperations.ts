@@ -20,8 +20,10 @@ import { walletPlatform } from "./walletPlatform";
 /**
  * The operations of one wallet on the connected network. `peers` names the wallets of the same profile and network
  * (read when asked, so a new wallet shows): their keys can be the second key, the new key or a member of this account.
+ * `onLateResult` is told when a transaction whose page was left while it was being sent is refused or gets no answer.
  */
-export function walletOperations(net: Network, setting: NetworkSetting, profileId: string, wallet: WalletReference, peers: () => readonly WalletReference[] = () => [wallet]) {
+export function walletOperations(net: Network, setting: NetworkSetting, profileId: string, wallet: WalletReference, peers: () => readonly WalletReference[] = () => [wallet],
+  onLateResult: (sentence: string) => void = () => {}) {
   const connected = heartwoodOf(net);
   const pin = trustedChain(setting);
   const reader = connected ? new HeartwoodReader(connected.reader.target, connected.reader.post) : null;
@@ -87,6 +89,8 @@ export function walletOperations(net: Network, setting: NetworkSetting, profileI
     isUnlocked,
     unlock,
     unlockPeer,
+    /** Tells how a transaction ended whose page was left while it was being sent. */
+    lateResult: (sentence: string) => onLateResult(`${wallet.name}: ${sentence}`),
     /** Every wallet of this profile that can sign, with whether its key is open. */
     peers: () => peers().filter(item => item.kind === "phrase").map(item => ({ wallet: item, open: pqKeyFor(item.id) !== undefined })),
     profileId,
@@ -166,8 +170,8 @@ type Operations = ReturnType<typeof walletOperations>;
 type Basic = "ticker" | "isUnlocked" | "unlock" | "requireIdentity" | "burnMinimum" | "identity" | "votingOptions" | "votingValidators" | "assetBalances" | "session";
 
 /** What the operation screens of a transfer, a burn, a name and a vote use. */
-export type WalletOperations = Pick<Operations, Basic | "accountNonces">;
+export type WalletOperations = Pick<Operations, Basic | "accountNonces"> & Partial<Pick<Operations, "lateResult">>;
 /** What the validator page needs besides: `ValidatorWalletOperations`. */
-export type ValidatorWalletOperations = Pick<Operations, Basic | "balance" | "validatorSession" | "pin">;
+export type ValidatorWalletOperations = Pick<Operations, Basic | "balance" | "validatorSession" | "pin"> & Partial<Pick<Operations, "lateResult">>;
 /** Everything of a wallet on the connected network, for the screens of the asset group, the locks, the swaps and the keys. */
 export type AccountOperations = Operations;

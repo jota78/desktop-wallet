@@ -127,7 +127,7 @@ type Sent = { readonly id: string; readonly address: string; readonly netDebit: 
 export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPending, contacts, privateMode, net, setting, balance, height, operations, signer, onAssets, onChanged, onActivity, onExit }: {
   profileId: string; selected: WalletReference | null; contacts: Contact[]; privateMode: boolean; net: Network; setting: NetworkSetting;
   wallets?: readonly WalletReference[]; onFrom?: (id: string) => void; fromPending?: boolean;
-  balance?: bigint; height?: bigint; operations?: Pick<AccountOperations, "assetBalances" | "balance"> & Partial<Pick<AccountOperations, "resolveName">>;
+  balance?: bigint; height?: bigint; operations?: Pick<AccountOperations, "assetBalances" | "balance"> & Partial<Pick<AccountOperations, "resolveName" | "lateResult">>;
   /** The key that signs this account's next transaction (a rotated, second-key or multisig account is signed by the account signer, not the wallet's own key). */
   signer?: () => Promise<number | undefined>; onAssets?: () => void; onChanged: () => Promise<void>; onActivity?: () => void; onExit: () => void;
 }) {
@@ -481,6 +481,11 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
 
   /** Sends the signed transaction; a failure keeps it for another try, or says to review again. */
   async function sendSigned(id: string, from: Review) {
+    // A failure that comes after the page was left has no page to be shown on.
+    const fail = (sentence: string, mayBeThere: boolean) => {
+      setError(sentence);
+      if (!mounted.current) operations?.lateResult?.(mayBeThere ? MAY_HAVE_BEEN_RECEIVED : `Not sent. ${sentence}`);
+    };
     const handle = signed.current;
     if (handle === null || !link.current) return;
     setStatus("Sending to the network…");
@@ -510,7 +515,7 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         // Only a try that got no answer is kept; a refusal that is final for this transaction leaves the send the wallet was tracking where it is.
         if (sendOutcomeUnknown(reason)) holdUnresolved(selected!.address, id, chain);
         setUnknown(maybeSent);
-        setError(keepUncertainty(pqErrorText(reason, "The network did not take the transaction.", symbol), maybeSent));
+        fail(keepUncertainty(pqErrorText(reason, "The network did not take the transaction.", symbol), maybeSent), maybeSent);
       } else {
         // The signed transaction is kept: sending the same one again cannot apply it twice. An answer that did
         // not come may follow an admission, so the screen then says to look at the activity.
@@ -518,7 +523,7 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
         const stillUnknown = unknown || sendOutcomeUnknown(reason);
         if (sendOutcomeUnknown(reason)) holdUnresolved(selected!.address, id, chain);
         setKept(true); setUnknown(stillUnknown);
-        setError(keepUncertainty(pqErrorText(reason, "The transaction could not be sent.", symbol), unknown));
+        fail(keepUncertainty(pqErrorText(reason, "The transaction could not be sent.", symbol), unknown), stillUnknown);
       }
     }
   }

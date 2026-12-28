@@ -406,9 +406,12 @@ export default function App() {
   // The wallets of this profile, read when an operation asks (another wallet's key can be a second key or a member).
   const peerWallets = useRef<readonly WalletReference[]>([]);
   peerWallets.current = state.profiles;
-  const operations = useMemo(() => operationNet && operationSetting && operationProfile && selected
-    ? walletOperations(operationNet, operationSetting, operationProfile, selected, () => peerWallets.current) : null,
-  [operationNet, operationSetting, operationProfile, selected]);
+  const operations = useMemo(() => {
+    if (!operationNet || !operationSetting || !operationProfile || !selected) return null;
+    const epoch = sessionEpoch.current;
+    return walletOperations(operationNet, operationSetting, operationProfile, selected, () => peerWallets.current,
+      text => { if (sessionEpoch.current === epoch) setToast(text); });
+  }, [operationNet, operationSetting, operationProfile, selected]);
   const [connectionStore] = useState(() => createConnection());
   const connection = useSyncExternalStore(connectionStore.subscribe, connectionStore.getSnapshot);
   const chainName = net ? heartwoodOf(net)?.config.name ?? null : null;

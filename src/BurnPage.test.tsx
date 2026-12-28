@@ -143,3 +143,35 @@ test("after a send that got no answer and Do not send, the next review of a burn
   await screen.findByRole("button", { name: "Sign and send" });
   expect(screen.getByRole("alert").textContent).toBe(MAY_HAVE_BEEN_RECEIVED);
 });
+
+test("a page left while its transaction is sent tells how it ended, unless the network took it", async () => {
+  const cases = [
+    [new PqError("NotSent", "The fee is below what the network asks now.", { refusal: "fee_too_low" }), "Not sent. The fee is below what the network asks now."],
+    [new PqError("NodeUnavailable", "no answer", {}), MAY_HAVE_BEEN_RECEIVED],
+    [null, null],
+  ] as const;
+  for (const [refusal, said] of cases) {
+    const { props, command } = testOperationScreen({ kind: "burn", operation: { amount: "1000000000000000000" } });
+    const answer = command.getMockImplementation()!;
+    let end = () => {};
+    command.mockImplementation((name, args) => name === "id_signed_submit"
+      ? new Promise((resolve, reject) => { end = () => { if (refusal) reject(refusal); else resolve({ id: "1".repeat(64), broadcast: true }); }; })
+      : answer(name, args));
+    const lateResult = vi.fn();
+    const { unmount } = render(<BurnPage {...props} operations={{ ...props.operations, lateResult }} />);
+    fireEvent.change(screen.getByLabelText("Amount in ROOT"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign and send" }));
+    await screen.findByText("Sending to the network…");
+    unmount();
+    expect(lateResult).not.toHaveBeenCalled();
+    end();
+    await vi.waitFor(() => expect(props.onChanged).toHaveBeenCalledTimes(refusal ? 0 : 1));
+    if (said === null) expect(lateResult).not.toHaveBeenCalled();
+    else {
+      await vi.waitFor(() => expect(lateResult).toHaveBeenCalledTimes(1));
+      expect(lateResult.mock.calls[0]![0]).toBe(said);
+    }
+    forgetUnresolved();
+  }
+});

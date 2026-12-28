@@ -6,6 +6,7 @@ import { Flow } from "./Flow";
 import { lockCount, subscribeLocks } from "./keys";
 import { PRESETS } from "./shared/wallet-ops/networks";
 import { useOnLock } from "./onLock";
+import { tellLateResult } from "./lateResult";
 import { pqErrorText } from "./pqKeys";
 import { useOperationRead } from "./useOperationRead";
 import { keyFolderText, nextSteps, onWindows, passphraseProblem, REGISTRATION_SURCHARGE, registrationBlocker, rootText, validatorNameProblem, wslDriveMount, type ResignKind } from "./validatorOps";
@@ -217,7 +218,7 @@ function ValidatorFlow(props: ValidatorActionsProps & { action: Action; heldName
       setLocked(true);
     };
     const unsubscribe = subscribeLocks(lock);
-    return () => { unsubscribe(); current.controller.abort(); void current.session.close(); setActive(null); };
+    return () => { unsubscribe(); current.controller.abort(); tellLateResult(current.session, operations.lateResult); void current.session.close(); setActive(null); };
   }, [operations]);
   return active && <ValidatorPane key={active.id} {...props} {...active} locked={locked} />;
 }

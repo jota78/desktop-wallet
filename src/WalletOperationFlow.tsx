@@ -5,6 +5,7 @@ import { requireNoPending } from "./chainReads";
 import { Flow } from "./Flow";
 import { subscribeLocks } from "./keys";
 import { useOnLock } from "./onLock";
+import { tellLateResult } from "./lateResult";
 import type { FillMax } from "./MaxAmount";
 import { prepareAssetMax, type AssetMax } from "./maxTransfer";
 import { PqError, pqErrorText } from "./pqKeys";
@@ -106,6 +107,7 @@ export function WalletOperationFlow(props: FlowProps) {
     return () => {
       unsubscribe();
       current.controller.abort();
+      tellLateResult(current.session, operations.lateResult);
       void current.session.close();
       setActive(null);
     };
