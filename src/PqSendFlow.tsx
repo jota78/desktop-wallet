@@ -15,7 +15,7 @@ import {
   sendOutcomeUnknown, sendWasAdmitted, signDraft, stateText, submitSigned, transactionState, transferOutputs, trustedChain, TRANSFER_LIMITS,
   type Output, type PqLink, type TransferEntry, type TransferPreview, type TxState
 } from "./pqSend";
-import { keepUncertainty, MAY_HAVE_BEEN_RECEIVED, sentenceFor } from "./pqSentences";
+import { earlierInBlock, keepUncertainty, MAY_HAVE_BEEN_RECEIVED } from "./pqSentences";
 import { MaxAmount, MultipleMax, type MaxQuote } from "./MaxAmount";
 import { checkedFee, MAX_CHANGED } from "./maxTransfer";
 import { RecipientAddress, RecipientHint, useRecipientNames, type RecipientNames } from "./recipientNames";
@@ -328,7 +328,7 @@ export function PqSendFlow({ profileId, selected, wallets = [], onFrom, fromPend
       if (state.kind !== "waiting") {
         // The chain answered for that transaction: it is settled, and this press drafts nothing.
         settleUnresolved(selected.address, earlier, chain); setUnknown(false);
-        setError(sentenceFor("NotSent", { refusal: "already_confirmed" }, "send")!);
+        setError(earlierInBlock(earlier));
         return;
       }
     }

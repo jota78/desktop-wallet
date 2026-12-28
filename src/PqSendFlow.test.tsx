@@ -991,7 +991,7 @@ test("a tracked address cannot send", async () => {
 
 // ---- an answer that never came outlives the page (shared map of unsettled sends, transferSession.ts) ----
 const EARLIER = "ee".repeat(32);
-const ALREADY_IN_BLOCK = "This transaction is already in a block. It does not need to be sent again.";
+const alreadyInBlock = (id: string) => `An earlier transaction of this wallet that got no answer is in a block now (${id.slice(0, 8)}…${id.slice(-8)}). If it was this transfer, do not send it again. If not, this transfer has not been sent: review it again.`;
 const drafted = () => named("id_draft_transfer").length;
 /** The order in which the fake plugin's `name` was first invoked, for comparing it with the indexer's reads. */
 const invokedAt = (name: string) => native.invoke.mock.invocationCallOrder[native.invoke.mock.calls.findIndex(call => (call[0] as string).endsWith(`|${name}`))]!;
@@ -1037,7 +1037,7 @@ test("when the chain shows the earlier transaction it is settled: that press dra
   calls = [];
   chain.history.mockResolvedValueOnce({ entries: [{ id, height: 5, finalized: true }], total: 1, nextOffset: null });
   fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(ALREADY_IN_BLOCK));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(alreadyInBlock(id)));
   expect(drafted()).toBe(0);
   expect(screen.queryByLabelText("What you sign")).toBeNull();
   expect(unresolvedSend(OWN, CHAIN)).toBeUndefined();
@@ -1045,6 +1045,22 @@ test("when the chain shows the earlier transaction it is settled: that press dra
   await findReview();
   expect(drafted()).toBe(1);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a new payment is not told that it is in a block when only an earlier transaction is", async () => {
+  const { view, id } = await timeoutThenDoNotSend();
+  view.unmount();
+  mount();
+  fill(SECOND, "3");
+  calls = [];
+  chain.history.mockResolvedValueOnce({ entries: [{ id, height: 5, finalized: true }], total: 1, nextOffset: null });
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("this transfer has not been sent"));
+  expect(document.body.textContent).not.toContain("This transaction is already in a block");
+  expect(drafted()).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
+  expect((await findReview()).textContent).toContain(SECOND);
+  expect(drafted()).toBe(1);
 });
 
 test("a failed lookup drafts nothing and keeps the earlier send unsettled", async () => {
@@ -1134,7 +1150,7 @@ test("a definite refusal of a new transfer leaves the earlier unanswered send tr
   calls = [];
   chain.history.mockResolvedValueOnce({ entries: [{ id: EARLIER, height: 5, finalized: true }], total: 1, nextOffset: null });
   fireEvent.click(screen.getByRole("button", { name: "Review transaction" }));
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(ALREADY_IN_BLOCK));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(alreadyInBlock(EARLIER)));
   expect(drafted()).toBe(0);
   expect(unresolvedSend(OWN, CHAIN)).toBeUndefined();
 });

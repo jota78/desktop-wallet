@@ -12,6 +12,13 @@ const KEY_REFUSALS = {
   key_is_validator_key: "A validator already uses this key. Choose another wallet and review again. Nothing was sent."
 };
 
+/**
+ * An unanswered transaction of this wallet was found in a block when something new was to be reviewed. It can be the same
+ * transfer or any other transaction of the account (a vote, a key change, a payment to somebody else): neither is claimed.
+ */
+export const earlierInBlock = (id: string): string =>
+  `An earlier transaction of this wallet that got no answer is in a block now (${id.slice(0, 8)}…${id.slice(-8)}). If it was this transfer, do not send it again. If not, this transfer has not been sent: review it again.`;
+
 /** The shared review exposes the displayed refusal. These replies need a different member. */
 export function needsDifferentMember(message: string): boolean {
   return Object.values(KEY_REFUSALS).includes(message);
