@@ -50,6 +50,7 @@ const REFUSALS: Readonly<Record<string, { readonly text: string; readonly fresh:
   already_confirmed: { text: "This transaction is already in a block. It does not need to be sent again.", fresh: false },
   bad_signature: { text: "The network could not accept the signature of this transaction.", fresh: true },
   key_missing: { text: "The network does not have this account's key yet. Review the transfer again.", fresh: true },
+  witness_members: { text: "The keys of this account have changed, so this signature does not count any more. Review again to sign with the keys it has now.", fresh: true },
   pool_disabled: { text: "This node is not taking transactions right now. Try another node or try later.", fresh: false },
   verifier_unavailable: { text: "This node cannot check signatures right now. Try again later.", fresh: false },
   view_unavailable: { text: "This node cannot judge this account's waiting transactions right now. Try again later.", fresh: false },
@@ -58,6 +59,11 @@ const REFUSALS: Readonly<Record<string, { readonly text: string; readonly fresh:
   name_banned: { text: "That name is not allowed. Choose another name.", fresh: true },
   name_forbidden_substring: { text: "That name contains a word that is not allowed. Choose another name.", fresh: true },
   already_has_name: { text: "This account already has a name.", fresh: true },
+  // A claim signed with a permission that stopped being good during the review: only a new permission helps.
+  authorization_expired: { text: "This permission has expired. Ask for a new permission.", fresh: true },
+  stale_authorization: { text: "The holder’s account has changed. Ask for a new permission.", fresh: true },
+  not_holder: { text: "The account that gave this permission does not hold the name any more.", fresh: true },
+  holder_was_validator: { text: "A name that has ever belonged to a validator cannot be transferred.", fresh: true },
   // The asset group, the locks and the swaps. Each says what the network found, and that nothing moved.
   asset_not_found: { text: "The network does not know this asset.", fresh: true },
   paused: { text: "The network has paused most transactions for now. Try again later.", fresh: false },
@@ -81,6 +87,7 @@ const REFUSALS: Readonly<Record<string, { readonly text: string; readonly fresh:
   escrow_asset_mismatch: { text: "This lock holds another asset than the one chosen.", fresh: true },
   escrow_claim_pending: { text: "Someone else's claim of this lock is waiting with a fee at least as high. Try again after it is in a block.", fresh: false },
   offer_expired: { text: "This offer has expired.", fresh: true },
+  maker_insufficient_balance: { text: "The maker does not hold what this offer gives, so it cannot be taken now.", fresh: false },
   offer_nonce_mismatch: { text: "The maker has sent another transaction since signing this offer, so it no longer holds.", fresh: true },
   entry_below_minimum: { text: "An entry of a time lock must be at least the network's minimum.", fresh: true },
   unlock_not_in_future: { text: "The time to open a lock is too soon. The network needs it after the end of the current round, which can be several minutes ahead. Choose a later time.", fresh: true },
