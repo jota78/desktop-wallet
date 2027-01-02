@@ -470,24 +470,25 @@ function ActivityRows(props: WalletPageProps & { address: string | undefined; co
   const { address } = props;
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
-  const listed = useRef<Promise<unknown> | null>(null);
-  const readHistory = useCallback(async () => {
-    if (!address) return null;
-    const read = historyOf(props.net, address, page);
-    listed.current = read;
-    return read;
-  }, [props.net, address, page, retry]);
+  // From row 1,000 the indexer refuses a client's second read of this kind while its first is under way.
+  // Those reads go one after the other, also those of the next page and of a new block.
+  const deepReads = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = <T,>(stopped: () => boolean, read: () => Promise<T>): Promise<T | null> => {
+    if (page <= 40) return read();
+    const turn = deepReads.current.then(() => stopped() ? null : read());
+    deepReads.current = turn.catch(() => undefined);
+    return turn;
+  };
+  const readHistory = useCallback(async (stopped: () => boolean) => address ? inTurn(stopped, () => historyOf(props.net, address, page)) : null,
+    [props.net, address, page, retry]);
   const options = { discardOnError: true, resetOnChange: true };
   const { value: current, error } = useOperationRead(readHistory, "The history could not be read", props.data.height, options);
   const records = current?.records ?? null;
   const hasNext = current?.hasNext ?? false;
   const skipped = current?.skipped ?? 0;
   // Every kind of transaction in words (activityRows.ts). The list reads without it.
-  // From row 1,000 the indexer refuses a client's second read of this kind while its first is under way.
-  const readWords = useCallback(async () => {
-    if (page > 40) await listed.current?.catch(() => undefined);
-    return address ? activityRowsOf(props.net, address, page) : null;
-  }, [props.net, address, page, retry]);
+  const readWords = useCallback(async (stopped: () => boolean) => address ? inTurn(stopped, () => activityRowsOf(props.net, address, page)) : null,
+    [props.net, address, page, retry]);
   const details = useOperationRead(readWords, "", props.data.height, options);
   const words = details.value ?? new Map<string, ActivityRow>();
   // The indexer does not list incoming locks in the account history.
