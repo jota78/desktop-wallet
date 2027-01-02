@@ -25,6 +25,14 @@ test.each([" 146500", "146500 "])("a permission expiry pasted as %j is taken", a
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Review permission" }).disabled).toBe(false);
 });
+test("a pasted permission expiry that is deleted in one step is gone", async () => {
+  const field = await permissionForm();
+  fireEvent.paste(field, { clipboardData: { getData: () => "146500" } });
+  const review = screen.getByRole<HTMLButtonElement>("button", { name: "Review permission" });
+  expect([field.value, review.disabled]).toEqual(["146500", false]);
+  fireEvent.input(field, { target: { value: "" } });
+  expect([field.value, review.disabled]).toEqual(["", true]);
+});
 test("a permission expiry typed as the page shows the block is refused for the right reason", async () => {
   const field = await permissionForm();
   expect(within(document.body).getByText("146,395")).toBeTruthy();

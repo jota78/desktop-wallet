@@ -251,6 +251,8 @@ export function useWholePaste(value: string, change: (text: string) => void, max
     }
     // A single-line input would silently join separate lines into a different value.
     input.setRangeText(text.replace(/[\r\n]/g, " "), start, end, "end");
+    // React does not see setRangeText. Without the value set here it misses the event that deletes the whole paste.
+    input.value = input.value;
     onChange(input.value);
   }
   return { value, maxLength, onChange, onPaste, problem };
